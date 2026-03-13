@@ -2,7 +2,12 @@
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from src.data_loader import DataStore, decode_model_name, encode_model_name
+from src.data_loader import (
+    DataStore,
+    compute_benchmark_score,
+    decode_model_name,
+    encode_model_name,
+)
 from src.models import ModelSummary, ModelTaskSummary, TaskDetail, TaskScore
 
 router = APIRouter(tags=["models"])
@@ -60,7 +65,10 @@ async def get_model_tasks(request: Request, model_name: str):
 
 @router.get("/models/{model_name}/rank")
 async def get_model_rank(request: Request, model_name: str):
-    """Get a model's rank and percentile on all benchmarks it has results for."""
+    """Get a model's rank and percentile on all benchmarks it has results for.
+
+    Uses pre-computed per-type-mean rankings with 80% task coverage filter.
+    """
     store = get_store(request)
     real_name = decode_model_name(model_name)
     if real_name not in store.model_tasks:
@@ -70,44 +78,56 @@ async def get_model_rank(request: Request, model_name: str):
     for bench_name, task_names in store.benchmark_tasks.items():
         if not task_names:
             continue
-        # Compute model's avg on this benchmark
-        model_scores = []
-        for task_name in task_names:
-            score = store.task_rankings.get(task_name, {}).get(real_name)
-            if score is not None:
-                model_scores.append(score)
 
-        if not model_scores:
+        ranked = store.benchmark_rankings.get(bench_name, [])
+        # Find model in pre-computed rankings
+        rank = None
+        my_score = None
+        for i, (mn, sc) in enumerate(ranked):
+            if mn == real_name:
+                rank = i + 1
+                my_score = sc
+                break
+
+        if rank is None:
+            # Model not in rankings (filtered out by coverage or no scores)
+            # Still show it but without rank
+            score = compute_benchmark_score(store, real_name, bench_name)
+            if score is None:
+                continue
+            # Count tasks evaluated
+            tasks_evaluated = sum(
+                1 for t in task_names
+                if store.task_rankings.get(t, {}).get(real_name) is not None
+            )
+            benchmark_ranks.append({
+                "benchmark": bench_name,
+                "rank": None,
+                "total_models": len(ranked),
+                "percentile": None,
+                "average_score": score,
+                "tasks_evaluated": tasks_evaluated,
+                "tasks_total": len(task_names),
+            })
             continue
 
-        my_avg = sum(model_scores) / len(model_scores)
-
-        # Compute all models' avg on this benchmark
-        from collections import defaultdict
-        all_model_scores: dict[str, list[float]] = defaultdict(list)
-        for task_name in task_names:
-            for mn, sc in store.task_rankings.get(task_name, {}).items():
-                all_model_scores[mn].append(sc)
-
-        all_avgs = sorted(
-            [(mn, sum(scs) / len(scs)) for mn, scs in all_model_scores.items()],
-            key=lambda x: x[1],
-            reverse=True,
+        total = len(ranked)
+        tasks_evaluated = sum(
+            1 for t in task_names
+            if store.task_rankings.get(t, {}).get(real_name) is not None
         )
-        rank = next(i + 1 for i, (mn, _) in enumerate(all_avgs) if mn == real_name)
-        total = len(all_avgs)
 
         benchmark_ranks.append({
             "benchmark": bench_name,
             "rank": rank,
             "total_models": total,
             "percentile": round((1 - (rank - 1) / total) * 100, 1),
-            "average_score": round(my_avg, 2),
-            "tasks_evaluated": len(model_scores),
+            "average_score": my_score,
+            "tasks_evaluated": tasks_evaluated,
             "tasks_total": len(task_names),
         })
 
-    benchmark_ranks.sort(key=lambda x: x["percentile"], reverse=True)
+    benchmark_ranks.sort(key=lambda x: (x["percentile"] is not None, x["percentile"] or 0), reverse=True)
 
     return {
         "model_name": real_name,

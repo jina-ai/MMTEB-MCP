@@ -40,7 +40,8 @@ class RankingEntry(BaseModel):
     rank: int
     model_name: str
     encoded_model_name: str
-    score: float  # percentage
+    score: float  # per-type-mean percentage
+    raw_score: float | None = None  # simple mean percentage (backward compat)
 
 
 class BenchmarkModelResult(BaseModel):

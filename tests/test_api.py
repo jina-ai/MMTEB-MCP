@@ -4,7 +4,7 @@ import pytest
 from collections import defaultdict
 from httpx import ASGITransport, AsyncClient
 
-from src.data_loader import DataStore, encode_model_name
+from src.data_loader import DataStore, _build_benchmark_rankings, encode_model_name
 from src.main import app
 
 
@@ -65,6 +65,21 @@ def _make_store() -> DataStore:
             },
             "evaluation_time": 8.0,
         },
+        "ArguAna": {
+            "task_name": "ArguAna",
+            "dataset_revision": "rev2",
+            "mteb_version": "2.0.0",
+            "scores": {
+                "test": [
+                    {
+                        "hf_subset": "default",
+                        "main_score": 0.70,
+                        "languages": ["eng-Latn"],
+                    }
+                ]
+            },
+            "evaluation_time": 6.0,
+        },
     }
 
     # Build task rankings (percentages)
@@ -72,6 +87,7 @@ def _make_store() -> DataStore:
     store.task_rankings["STS12"]["org/model-a"] = 85.0
     store.task_rankings["STS12"]["org/model-b"] = 90.0
     store.task_rankings["ArguAna"]["org/model-a"] = 60.0
+    store.task_rankings["ArguAna"]["org/model-b"] = 70.0
 
     store.all_task_names = {"STS12", "ArguAna"}
 
@@ -119,6 +135,9 @@ def _make_store() -> DataStore:
     store.total_models = 2
     store.total_tasks = 2
     store.total_benchmarks = 1
+
+    # Build pre-computed benchmark rankings (per-type-mean with coverage filter)
+    _build_benchmark_rankings(store)
 
     return store
 
@@ -190,8 +209,7 @@ async def test_list_models_filter_min_tasks(client):
     resp = await client.get("/models", params={"min_tasks": 2})
     assert resp.status_code == 200
     data = resp.json()
-    assert len(data) == 1
-    assert data[0]["name"] == "org/model-a"
+    assert len(data) == 2  # both models have 2 tasks
 
 
 @pytest.mark.asyncio
@@ -236,10 +254,16 @@ async def test_benchmark_rankings(client):
     assert resp.status_code == 200
     data = resp.json()
     assert len(data) == 2
-    # model-b has 90.0 on STS12 only, model-a has (85+60)/2 = 72.5
+    # Per-type-mean: model-b (STS=90, Retrieval=70) -> 80.0, model-a (STS=85, Retrieval=60) -> 72.5
     assert data[0]["rank"] == 1
     assert data[0]["model_name"] == "org/model-b"
-    assert data[0]["score"] == 90.0
+    assert data[0]["score"] == 80.0
+    assert data[1]["rank"] == 2
+    assert data[1]["model_name"] == "org/model-a"
+    assert data[1]["score"] == 72.5
+    # raw_score (simple mean) is also available
+    assert data[0]["raw_score"] == 80.0  # (90+70)/2
+    assert data[1]["raw_score"] == 72.5  # (85+60)/2
 
 
 @pytest.mark.asyncio
@@ -315,11 +339,11 @@ async def test_compare(client):
     assert len(data) == 2
     assert data[0]["model_name"] == "org/model-a"
     assert data[1]["model_name"] == "org/model-b"
-    # model-a has both tasks, model-b only STS12
+    # Both models have both tasks
     assert data[0]["tasks"]["STS12"] == 85.0
     assert data[0]["tasks"]["ArguAna"] == 60.0
     assert data[1]["tasks"]["STS12"] == 90.0
-    assert data[1]["tasks"]["ArguAna"] is None
+    assert data[1]["tasks"]["ArguAna"] == 70.0
 
 
 @pytest.mark.asyncio

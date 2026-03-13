@@ -2,7 +2,13 @@
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from src.data_loader import DataStore, decode_model_name, encode_model_name
+from src.data_loader import (
+    DataStore,
+    compute_benchmark_score,
+    compute_raw_benchmark_score,
+    decode_model_name,
+    encode_model_name,
+)
 from src.models import (
     BenchmarkModelResult,
     BenchmarkSummary,
@@ -48,26 +54,10 @@ async def get_benchmark_rankings(
         raise HTTPException(
             status_code=404, detail=f"Benchmark '{benchmark_name}' not found"
         )
-    task_names = store.benchmark_tasks[benchmark_name]
-    if not task_names:
-        return []
 
-    # Compute average score per model across benchmark tasks
-    model_scores: dict[str, list[float]] = {}
-    for task_name in task_names:
-        rankings = store.task_rankings.get(task_name, {})
-        for model_name, score in rankings.items():
-            model_scores.setdefault(model_name, []).append(score)
-
-    # Average and sort
-    averaged = []
-    for model_name, scores in model_scores.items():
-        avg = round(sum(scores) / len(scores), 2)
-        averaged.append((model_name, avg))
-    averaged.sort(key=lambda x: x[1], reverse=True)
-
+    ranked = store.benchmark_rankings.get(benchmark_name, [])
     if top_n is not None:
-        averaged = averaged[:top_n]
+        ranked = ranked[:top_n]
 
     return [
         RankingEntry(
@@ -75,8 +65,9 @@ async def get_benchmark_rankings(
             model_name=name,
             encoded_model_name=encode_model_name(name),
             score=score,
+            raw_score=compute_raw_benchmark_score(store, name, benchmark_name),
         )
-        for i, (name, score) in enumerate(averaged)
+        for i, (name, score) in enumerate(ranked)
     ]
 
 
@@ -99,14 +90,12 @@ async def get_benchmark_model(request: Request, benchmark_name: str, model_name:
 
     task_names = store.benchmark_tasks[benchmark_name]
     tasks = []
-    scores = []
     for task_name in task_names:
         score = store.task_rankings.get(task_name, {}).get(real_name)
         if score is not None:
             tasks.append(ModelTaskSummary(task_name=task_name, main_score=score))
-            scores.append(score)
 
-    avg_score = round(sum(scores) / len(scores), 2) if scores else 0.0
+    avg_score = compute_benchmark_score(store, real_name, benchmark_name) or 0.0
 
     return BenchmarkModelResult(
         model_name=real_name,
