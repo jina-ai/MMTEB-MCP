@@ -48,10 +48,10 @@ jobs:
             --memory 4Gi \
             --cpu 2 \
             --cpu-boost \
+            --no-cpu-throttling \
             --min-instances 0 \
             --max-instances 1 \
             --allow-unauthenticated \
             --timeout 300 \
             --concurrency 80 \
-            --cpu-boost \
             --set-env-vars "PYTHONUNBUFFERED=1"
