@@ -1,123 +1,115 @@
 """Benchmark-related endpoints."""
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query, Request
 
+from src.data_loader import DataStore, decode_model_name, encode_model_name
 from src.models import (
-    BenchmarkModelResponse,
-    BenchmarkRankingsResponse,
+    BenchmarkModelResult,
     BenchmarkSummary,
-    RankedModel,
-    TaskScoreResponse,
+    ModelTaskSummary,
+    RankingEntry,
 )
 
-router = APIRouter(prefix="/benchmarks", tags=["benchmarks"])
+router = APIRouter(tags=["benchmarks"])
 
 
-def _get_store():
-    from src.main import store
-
-    return store
+def get_store(request: Request) -> DataStore:
+    return request.app.state.store
 
 
-def _decode_model_name(model_name: str) -> str:
-    return model_name.replace("__", "/")
-
-
-@router.get("", response_model=list[BenchmarkSummary])
-def list_benchmarks():
-    s = _get_store()
+@router.get("/benchmarks", response_model=list[BenchmarkSummary])
+async def list_benchmarks(request: Request):
+    store = get_store(request)
     results = []
-    for name, b in s.benchmarks.items():
+    for name, meta in store.benchmark_meta.items():
         results.append(
             BenchmarkSummary(
-                name=name,
-                description=b.description,
-                num_tasks=len(b.task_names),
+                name=meta["name"],
+                description=meta["description"],
+                reference=meta["reference"],
+                num_tasks=meta["num_tasks"],
             )
         )
     results.sort(key=lambda b: b.name)
     return results
 
 
-def _benchmark_model_avg(store, benchmark_task_names: set, model_name: str) -> tuple[float | None, list]:
-    """Compute average score for a model on a benchmark's tasks.
+@router.get(
+    "/benchmarks/{benchmark_name}/rankings", response_model=list[RankingEntry]
+)
+async def get_benchmark_rankings(
+    request: Request,
+    benchmark_name: str,
+    top_n: int | None = Query(None, description="Limit to top N models"),
+):
+    store = get_store(request)
+    if benchmark_name not in store.benchmark_tasks:
+        raise HTTPException(
+            status_code=404, detail=f"Benchmark '{benchmark_name}' not found"
+        )
+    task_names = store.benchmark_tasks[benchmark_name]
+    if not task_names:
+        return []
 
-    Returns (avg_score_pct, task_score_responses).
-    """
-    model_task_map = store.model_tasks.get(model_name, {})
-    task_scores_out = []
-    main_scores = []
+    # Compute average score per model across benchmark tasks
+    model_scores: dict[str, list[float]] = {}
+    for task_name in task_names:
+        rankings = store.task_rankings.get(task_name, {})
+        for model_name, score in rankings.items():
+            model_scores.setdefault(model_name, []).append(score)
 
-    for task_name in benchmark_task_names:
-        scores = model_task_map.get(task_name, [])
-        for ts in scores:
-            task_scores_out.append(
-                TaskScoreResponse(
-                    task_name=ts.task_name,
-                    subset=ts.subset,
-                    split=ts.split,
-                    score=store.score_pct(ts.main_score),
-                    languages=ts.languages,
-                )
-            )
-            main_scores.append(ts.main_score)
+    # Average and sort
+    averaged = []
+    for model_name, scores in model_scores.items():
+        avg = round(sum(scores) / len(scores), 2)
+        averaged.append((model_name, avg))
+    averaged.sort(key=lambda x: x[1], reverse=True)
 
-    if not main_scores:
-        return None, task_scores_out
+    if top_n is not None:
+        averaged = averaged[:top_n]
 
-    avg = store.score_pct(sum(main_scores) / len(main_scores))
-    return avg, task_scores_out
-
-
-@router.get("/{benchmark_name}/rankings", response_model=BenchmarkRankingsResponse)
-def get_benchmark_rankings(benchmark_name: str):
-    s = _get_store()
-    if benchmark_name not in s.benchmarks:
-        raise HTTPException(status_code=404, detail=f"Benchmark not found: {benchmark_name}")
-
-    task_names = s.benchmark_tasks[benchmark_name]
-    model_avgs = []
-
-    for model_name in s.models:
-        avg, _ = _benchmark_model_avg(s, task_names, model_name)
-        if avg is not None:
-            model_avgs.append((model_name, avg))
-
-    model_avgs.sort(key=lambda x: x[1], reverse=True)
-    rankings = [
-        RankedModel(rank=i + 1, model_name=name, avg_score=avg)
-        for i, (name, avg) in enumerate(model_avgs)
+    return [
+        RankingEntry(
+            rank=i + 1,
+            model_name=name,
+            encoded_model_name=encode_model_name(name),
+            score=score,
+        )
+        for i, (name, score) in enumerate(averaged)
     ]
 
-    return BenchmarkRankingsResponse(
-        benchmark_name=benchmark_name,
-        num_models=len(rankings),
-        rankings=rankings,
-    )
 
+@router.get(
+    "/benchmarks/{benchmark_name}/models/{model_name}",
+    response_model=BenchmarkModelResult,
+)
+async def get_benchmark_model(request: Request, benchmark_name: str, model_name: str):
+    store = get_store(request)
+    real_name = decode_model_name(model_name)
 
-@router.get("/{benchmark_name}/models/{model_name}", response_model=BenchmarkModelResponse)
-def get_benchmark_model(benchmark_name: str, model_name: str):
-    """Get a model's scores on a benchmark. Use __ instead of / in model name."""
-    s = _get_store()
-    if benchmark_name not in s.benchmarks:
-        raise HTTPException(status_code=404, detail=f"Benchmark not found: {benchmark_name}")
-
-    decoded = _decode_model_name(model_name)
-    if decoded not in s.models:
-        raise HTTPException(status_code=404, detail=f"Model not found: {decoded}")
-
-    task_names = s.benchmark_tasks[benchmark_name]
-    avg, task_scores = _benchmark_model_avg(s, task_names, decoded)
-    if avg is None:
+    if benchmark_name not in store.benchmark_tasks:
         raise HTTPException(
-            status_code=404,
-            detail=f"No scores for model {decoded} on benchmark {benchmark_name}",
+            status_code=404, detail=f"Benchmark '{benchmark_name}' not found"
+        )
+    if real_name not in store.model_tasks:
+        raise HTTPException(
+            status_code=404, detail=f"Model '{real_name}' not found"
         )
 
-    return BenchmarkModelResponse(
+    task_names = store.benchmark_tasks[benchmark_name]
+    tasks = []
+    scores = []
+    for task_name in task_names:
+        score = store.task_rankings.get(task_name, {}).get(real_name)
+        if score is not None:
+            tasks.append(ModelTaskSummary(task_name=task_name, main_score=score))
+            scores.append(score)
+
+    avg_score = round(sum(scores) / len(scores), 2) if scores else 0.0
+
+    return BenchmarkModelResult(
+        model_name=real_name,
         benchmark_name=benchmark_name,
-        model_name=decoded,
-        avg_score=avg,
-        task_scores=task_scores,
+        tasks=tasks,
+        average_score=avg_score,
     )

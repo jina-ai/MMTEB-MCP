@@ -1,4 +1,4 @@
-"""FastAPI application for MTEB benchmark results."""
+"""FastAPI application entry point."""
 
 import logging
 from contextlib import asynccontextmanager
@@ -6,29 +6,24 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.data_loader import DataStore, load_data
+from src.data_loader import load_data
+from src.routes import benchmarks, compare, health, models, tasks
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
-
-store: DataStore = DataStore()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global store
     logger.info("Loading MTEB data...")
-    store = load_data()
-    logger.info("Data loaded successfully.")
+    app.state.store = await load_data()
+    logger.info("Data loaded, server ready")
     yield
 
 
 app = FastAPI(
     title="MMTEB API",
-    description=(
-        "REST API for querying MTEB benchmark results. "
-        "Model names containing / should use __ as separator in URLs."
-    ),
+    description="REST API wrapping MTEB benchmark cached results",
     version="0.1.0",
     lifespan=lifespan,
 )
@@ -41,14 +36,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from src.routes.benchmarks import router as benchmarks_router
-from src.routes.compare import router as compare_router
-from src.routes.meta import router as meta_router
-from src.routes.models import router as models_router
-from src.routes.tasks import router as tasks_router
-
-app.include_router(models_router)
-app.include_router(benchmarks_router)
-app.include_router(tasks_router)
-app.include_router(compare_router)
-app.include_router(meta_router)
+app.include_router(health.router)
+app.include_router(models.router)
+app.include_router(benchmarks.router)
+app.include_router(tasks.router)
+app.include_router(compare.router)

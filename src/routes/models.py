@@ -1,38 +1,40 @@
 """Model-related endpoints."""
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
-from src.models import ModelSummary, ModelTasksResponse, TaskScoreResponse
+from src.data_loader import DataStore, decode_model_name, encode_model_name
+from src.models import ModelSummary, ModelTaskSummary, TaskDetail, TaskScore
 
-router = APIRouter(prefix="/models", tags=["models"])
-
-
-def _get_store():
-    from src.main import store
-
-    return store
+router = APIRouter(tags=["models"])
 
 
-@router.get("", response_model=list[ModelSummary])
-def list_models(
-    name: str | None = Query(None, description="Filter by name (case-insensitive substring match)"),
-    modality: str | None = Query(None, description="Filter by modality (e.g. text)"),
-    min_tasks: int | None = Query(None, description="Minimum number of tasks with scores", ge=0),
+def get_store(request: Request) -> DataStore:
+    return request.app.state.store
+
+
+@router.get("/models", response_model=list[ModelSummary])
+async def list_models(
+    request: Request,
+    name: str | None = Query(None, description="Filter by model name (substring match)"),
+    modality: str | None = Query(None, description="Filter by modality"),
+    min_tasks: int | None = Query(None, description="Minimum number of evaluated tasks"),
 ):
-    s = _get_store()
+    store = get_store(request)
     results = []
-    for model_name, model in s.models.items():
+    for model_name, tasks in store.model_tasks.items():
         if name and name.lower() not in model_name.lower():
             continue
-        if modality and modality not in model.modalities:
+        modalities = store.model_modalities.get(model_name, ["text"])
+        if modality and modality.lower() not in [m.lower() for m in modalities]:
             continue
-        num_tasks = len(s.model_tasks.get(model_name, {}))
+        num_tasks = len(tasks)
         if min_tasks is not None and num_tasks < min_tasks:
             continue
         results.append(
             ModelSummary(
                 name=model_name,
-                modalities=model.modalities,
+                encoded_name=encode_model_name(model_name),
+                modalities=modalities,
                 num_tasks=num_tasks,
             )
         )
@@ -40,57 +42,49 @@ def list_models(
     return results
 
 
-def _decode_model_name(model_name: str) -> str:
-    """Convert URL-safe model name (__ separator) back to original (/ separator)."""
-    return model_name.replace("__", "/")
+@router.get("/models/{model_name}/tasks", response_model=list[ModelTaskSummary])
+async def get_model_tasks(request: Request, model_name: str):
+    store = get_store(request)
+    real_name = decode_model_name(model_name)
+    if real_name not in store.model_tasks:
+        raise HTTPException(status_code=404, detail=f"Model '{real_name}' not found")
+    tasks = store.model_tasks[real_name]
+    results = []
+    for task_name, task_data in tasks.items():
+        score = store.task_rankings.get(task_name, {}).get(real_name)
+        if score is not None:
+            results.append(ModelTaskSummary(task_name=task_name, main_score=score))
+    results.sort(key=lambda t: t.main_score, reverse=True)
+    return results
 
 
-@router.get("/{model_name}/tasks", response_model=ModelTasksResponse)
-def get_model_tasks(model_name: str):
-    """Get all task scores for a model. Use __ instead of / in model name."""
-    s = _get_store()
-    decoded = _decode_model_name(model_name)
-    if decoded not in s.models:
-        raise HTTPException(status_code=404, detail=f"Model not found: {decoded}")
-
-    tasks = []
-    for task_name, scores in s.model_tasks[decoded].items():
-        for ts in scores:
-            tasks.append(
-                TaskScoreResponse(
-                    task_name=ts.task_name,
-                    subset=ts.subset,
-                    split=ts.split,
-                    score=s.score_pct(ts.main_score),
-                    languages=ts.languages,
-                )
-            )
-    tasks.sort(key=lambda t: t.score, reverse=True)
-    return ModelTasksResponse(model_name=decoded, tasks=tasks)
-
-
-@router.get("/{model_name}/tasks/{task_name}", response_model=list[TaskScoreResponse])
-def get_model_task_score(model_name: str, task_name: str):
-    """Get a specific task score for a model. Use __ instead of / in model name."""
-    s = _get_store()
-    decoded = _decode_model_name(model_name)
-    if decoded not in s.models:
-        raise HTTPException(status_code=404, detail=f"Model not found: {decoded}")
-
-    task_scores = s.model_tasks.get(decoded, {}).get(task_name, [])
-    if not task_scores:
+@router.get("/models/{model_name}/tasks/{task_name}", response_model=TaskDetail)
+async def get_model_task_detail(request: Request, model_name: str, task_name: str):
+    store = get_store(request)
+    real_name = decode_model_name(model_name)
+    if real_name not in store.model_tasks:
+        raise HTTPException(status_code=404, detail=f"Model '{real_name}' not found")
+    if task_name not in store.model_tasks[real_name]:
         raise HTTPException(
             status_code=404,
-            detail=f"No scores for task {task_name} on model {decoded}",
+            detail=f"Task '{task_name}' not found for model '{real_name}'",
         )
-
-    return [
-        TaskScoreResponse(
-            task_name=ts.task_name,
-            subset=ts.subset,
-            split=ts.split,
-            score=s.score_pct(ts.main_score),
-            languages=ts.languages,
-        )
-        for ts in task_scores
-    ]
+    task_data = store.model_tasks[real_name][task_name]
+    # Convert scores to percentage
+    converted_scores = {}
+    for split, subsets in task_data["scores"].items():
+        converted_scores[split] = [
+            TaskScore(
+                hf_subset=s.get("hf_subset", "default"),
+                main_score=round(s.get("main_score", 0) * 100, 2),
+                languages=s.get("languages", []),
+            )
+            for s in subsets
+        ]
+    return TaskDetail(
+        task_name=task_data["task_name"],
+        dataset_revision=task_data.get("dataset_revision"),
+        mteb_version=task_data.get("mteb_version"),
+        scores=converted_scores,
+        evaluation_time=task_data.get("evaluation_time"),
+    )

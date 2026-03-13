@@ -1,88 +1,72 @@
-"""Pydantic response models."""
+"""Pydantic response models for the API."""
 
 from pydantic import BaseModel
 
 
 class ModelSummary(BaseModel):
     name: str
+    encoded_name: str  # URL-safe name with __ instead of /
     modalities: list[str]
     num_tasks: int
 
 
-class TaskScoreResponse(BaseModel):
-    task_name: str
-    subset: str
-    split: str
-    score: float  # percentage
+class TaskScore(BaseModel):
+    hf_subset: str
+    main_score: float  # percentage
     languages: list[str]
 
 
-class ModelTasksResponse(BaseModel):
-    model_name: str
-    tasks: list[TaskScoreResponse]
+class TaskDetail(BaseModel):
+    task_name: str
+    dataset_revision: str | None = None
+    mteb_version: str | None = None
+    scores: dict[str, list[TaskScore]]
+    evaluation_time: float | None = None
+
+
+class ModelTaskSummary(BaseModel):
+    task_name: str
+    main_score: float  # percentage
 
 
 class BenchmarkSummary(BaseModel):
     name: str
     description: str
+    reference: str
     num_tasks: int
 
 
-class RankedModel(BaseModel):
+class RankingEntry(BaseModel):
     rank: int
     model_name: str
-    avg_score: float  # percentage
+    encoded_model_name: str
+    score: float  # percentage
 
 
-class BenchmarkRankingsResponse(BaseModel):
-    benchmark_name: str
-    num_models: int
-    rankings: list[RankedModel]
-
-
-class BenchmarkModelResponse(BaseModel):
-    benchmark_name: str
+class BenchmarkModelResult(BaseModel):
     model_name: str
-    avg_score: float
-    task_scores: list[TaskScoreResponse]
+    benchmark_name: str
+    tasks: list[ModelTaskSummary]
+    average_score: float  # percentage
 
 
-class TaskSummary(BaseModel):
+class CompareResult(BaseModel):
+    model_name: str
+    tasks: dict[str, float | None]  # task_name -> score percentage or None
+    average_score: float | None
+
+
+class TaskMeta(BaseModel):
     name: str
     type: str
+    main_score: str
     languages: list[str]
-    domains: list[str]
-
-
-class TaskRankedModel(BaseModel):
-    rank: int
-    model_name: str
-    score: float  # percentage (avg across subsets)
-
-
-class TaskRankingsResponse(BaseModel):
-    task_name: str
-    num_models: int
-    rankings: list[TaskRankedModel]
-
-
-class CompareModelScores(BaseModel):
-    model_name: str
-    avg_score: float | None
-    task_scores: list[TaskScoreResponse]
-
-
-class CompareResponse(BaseModel):
-    benchmark_name: str
-    models: list[CompareModelScores]
-
-
-class HealthResponse(BaseModel):
-    status: str
+    description: str = ""
+    reference: str = ""
+    domains: list[str] = []
 
 
 class StatsResponse(BaseModel):
     total_models: int
     total_tasks: int
     total_benchmarks: int
-    last_update: str | None

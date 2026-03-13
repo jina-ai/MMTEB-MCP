@@ -1,35 +1,37 @@
 # MMTEB API
 
-REST API for querying MTEB (Massive Text Embedding Benchmark) cached results.
+REST API wrapping MTEB benchmark cached results. Built with FastAPI, deployed on GCP Cloud Run.
+
+## Setup
+
+```
+uv sync
+uv run uvicorn src.main:app --reload
+```
 
 ## Endpoints
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/models` | List models. Filters: `name`, `modality`, `min_tasks` |
-| GET | `/models/{name}/tasks` | All task scores for a model |
-| GET | `/models/{name}/tasks/{task}` | Specific task score for a model |
-| GET | `/benchmarks` | List benchmarks |
-| GET | `/benchmarks/{name}/rankings` | Model rankings for a benchmark |
-| GET | `/benchmarks/{name}/models/{model}` | Model scores on a benchmark |
-| GET | `/compare?models=m1,m2&benchmark=X` | Compare models side by side |
-| GET | `/tasks` | List tasks. Filters: `type`, `language` |
-| GET | `/tasks/{name}/rankings` | Model rankings for a task |
-| GET | `/health` | Health check |
-| GET | `/stats` | Total models, tasks, last update |
+- `GET /health` - health check
+- `GET /stats` - dataset statistics
+- `GET /models` - list models (filters: name, modality, min_tasks)
+- `GET /models/{model_name}/tasks` - model task scores
+- `GET /models/{model_name}/tasks/{task_name}` - detailed task result
+- `GET /benchmarks` - list benchmarks
+- `GET /benchmarks/{benchmark_name}/rankings` - benchmark leaderboard
+- `GET /benchmarks/{benchmark_name}/models/{model_name}` - model on benchmark
+- `GET /compare?models=m1,m2&benchmark=X` - compare models
+- `GET /tasks` - list tasks (filters: type, language)
+- `GET /tasks/{task_name}/rankings` - task leaderboard
 
-Model names containing `/` must use `__` as separator in URL paths (e.g. `org__model-name`).
+Model names in URLs use `__` instead of `/` (e.g. `sentence-transformers__all-MiniLM-L6-v2`).
 
-Scores are reported as percentages (0-100), rounded to 2 decimal places.
-
-## Development
+## Tests
 
 ```
-uv sync --group dev
-uv run uvicorn src.main:app --reload
+uv sync --all-groups
 uv run pytest tests/ -v
 ```
 
-## Deployment
+## Data source
 
-Deployed to GCP Cloud Run via GitHub Actions on push to `main`.
+Pre-computed results from [embeddings-benchmark/results](https://github.com/embeddings-benchmark/results) (cached-data branch), loaded on startup.

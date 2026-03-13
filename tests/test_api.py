@@ -1,230 +1,332 @@
-"""Tests for the MMTEB API endpoints."""
+"""Tests for the MMTEB API."""
 
 import pytest
-from fastapi.testclient import TestClient
+from collections import defaultdict
+from httpx import ASGITransport, AsyncClient
 
-from src.data_loader import DataStore, ModelEntry, TaskScore, BenchmarkDef, TaskDef
+from src.data_loader import DataStore, encode_model_name
 from src.main import app
 
 
-def _make_test_store() -> DataStore:
+def _make_store() -> DataStore:
+    """Create a small test DataStore with known data."""
     store = DataStore()
 
-    # Add benchmark defs
-    store.benchmarks["TestBench"] = BenchmarkDef(
-        name="TestBench",
-        description="A test benchmark",
-        task_names=["TaskA", "TaskB"],
-    )
-    store.benchmark_tasks["TestBench"] = {"TaskA", "TaskB"}
+    # Add two models with tasks
+    store.model_modalities["org/model-a"] = ["text"]
+    store.model_modalities["org/model-b"] = ["text", "image"]
 
-    # Add task defs
-    store.tasks["TaskA"] = TaskDef(
-        name="TaskA", type="Retrieval", languages=["eng"], domains=["Web"], modalities=["text"]
-    )
-    store.tasks["TaskB"] = TaskDef(
-        name="TaskB", type="Classification", languages=["eng", "fra"], domains=["Academic"], modalities=["text"]
-    )
-    store.tasks["TaskC"] = TaskDef(
-        name="TaskC", type="Retrieval", languages=["cmn"], domains=["Web"], modalities=["text"]
-    )
+    store.model_tasks["org/model-a"] = {
+        "STS12": {
+            "task_name": "STS12",
+            "dataset_revision": "rev1",
+            "mteb_version": "2.0.0",
+            "scores": {
+                "test": [
+                    {
+                        "hf_subset": "default",
+                        "main_score": 0.85,
+                        "languages": ["eng-Latn"],
+                    }
+                ]
+            },
+            "evaluation_time": 10.0,
+        },
+        "ArguAna": {
+            "task_name": "ArguAna",
+            "dataset_revision": "rev2",
+            "mteb_version": "2.0.0",
+            "scores": {
+                "test": [
+                    {
+                        "hf_subset": "default",
+                        "main_score": 0.60,
+                        "languages": ["eng-Latn"],
+                    }
+                ]
+            },
+            "evaluation_time": 5.0,
+        },
+    }
 
-    # Add models with scores
-    ts1 = TaskScore(task_name="TaskA", subset="default", split="test", main_score=0.85, languages=["eng"])
-    ts2 = TaskScore(task_name="TaskB", subset="default", split="test", main_score=0.72, languages=["eng"])
-    ts3 = TaskScore(task_name="TaskA", subset="default", split="test", main_score=0.90, languages=["eng"])
-    ts4 = TaskScore(task_name="TaskC", subset="default", split="test", main_score=0.60, languages=["cmn"])
+    store.model_tasks["org/model-b"] = {
+        "STS12": {
+            "task_name": "STS12",
+            "dataset_revision": "rev1",
+            "mteb_version": "2.0.0",
+            "scores": {
+                "test": [
+                    {
+                        "hf_subset": "default",
+                        "main_score": 0.90,
+                        "languages": ["eng-Latn"],
+                    }
+                ]
+            },
+            "evaluation_time": 8.0,
+        },
+    }
 
-    m1 = ModelEntry(name="org/model-a", revision="1", modalities=["text"], task_scores=[ts1, ts2])
-    m2 = ModelEntry(name="org/model-b", revision="1", modalities=["text"], task_scores=[ts3, ts4])
+    # Build task rankings (percentages)
+    store.task_rankings = defaultdict(dict)
+    store.task_rankings["STS12"]["org/model-a"] = 85.0
+    store.task_rankings["STS12"]["org/model-b"] = 90.0
+    store.task_rankings["ArguAna"]["org/model-a"] = 60.0
 
-    store.models["org/model-a"] = m1
-    store.models["org/model-b"] = m2
+    store.all_task_names = {"STS12", "ArguAna"}
 
-    # Build indices
-    from collections import defaultdict
-    store.model_tasks = defaultdict(lambda: defaultdict(list))
-    store.task_models = defaultdict(list)
+    # Task metadata
+    store.task_meta = {
+        "STS12": {
+            "name": "STS12",
+            "type": "STS",
+            "main_score": "cosine_spearman",
+            "languages": ["eng-Latn"],
+            "description": "STS benchmark",
+            "reference": "https://example.com",
+            "domains": [],
+        },
+        "ArguAna": {
+            "name": "ArguAna",
+            "type": "Retrieval",
+            "main_score": "ndcg_at_10",
+            "languages": ["eng-Latn"],
+            "description": "Argument retrieval",
+            "reference": "https://example.com",
+            "domains": [],
+        },
+    }
 
-    for model_name, model in store.models.items():
-        for ts in model.task_scores:
-            store.model_tasks[model_name][ts.task_name].append(ts)
-            store.task_models[ts.task_name].append((model_name, ts))
+    # Benchmark definitions
+    store.benchmark_tasks = {
+        "TestBench": ["STS12", "ArguAna"],
+    }
+    store.benchmark_meta = {
+        "TestBench": {
+            "name": "TestBench",
+            "description": "A test benchmark",
+            "reference": "https://example.com",
+            "num_tasks": 2,
+            "display_on_leaderboard": True,
+        },
+    }
 
-    store.total_models = len(store.models)
-    store.total_tasks = len(store.task_models)
-
-    from datetime import datetime, timezone
-    store.load_time = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    store.total_models = 2
+    store.total_tasks = 2
+    store.total_benchmarks = 1
 
     return store
 
 
-@pytest.fixture(autouse=True)
-def setup_store():
-    import src.main
-    src.main.store = _make_test_store()
-    yield
+@pytest.fixture
+def test_store():
+    return _make_store()
 
 
 @pytest.fixture
-def client():
-    return TestClient(app, raise_server_exceptions=False)
+async def client(test_store):
+    app.state.store = test_store
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
 
 
-class TestHealth:
-    def test_health(self, client):
-        resp = client.get("/health")
-        assert resp.status_code == 200
-        assert resp.json()["status"] == "ok"
+@pytest.mark.asyncio
+async def test_health(client):
+    resp = await client.get("/health")
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok"}
 
 
-class TestStats:
-    def test_stats(self, client):
-        resp = client.get("/stats")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["total_models"] == 2
-        assert data["total_tasks"] == 3
-        assert data["total_benchmarks"] == 1
+@pytest.mark.asyncio
+async def test_stats(client):
+    resp = await client.get("/stats")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["total_models"] == 2
+    assert data["total_tasks"] == 2
+    assert data["total_benchmarks"] == 1
 
 
-class TestModels:
-    def test_list_all(self, client):
-        resp = client.get("/models")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert len(data) == 2
-
-    def test_filter_by_name(self, client):
-        resp = client.get("/models", params={"name": "model-a"})
-        assert resp.status_code == 200
-        data = resp.json()
-        assert len(data) == 1
-        assert data[0]["name"] == "org/model-a"
-
-    def test_filter_by_min_tasks(self, client):
-        resp = client.get("/models", params={"min_tasks": 2})
-        assert resp.status_code == 200
-        data = resp.json()
-        assert all(m["num_tasks"] >= 2 for m in data)
-
-    def test_model_tasks(self, client):
-        resp = client.get("/models/org__model-a/tasks")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["model_name"] == "org/model-a"
-        assert len(data["tasks"]) == 2
-        # Scores should be percentages
-        assert data["tasks"][0]["score"] == 85.0
-
-    def test_model_task_specific(self, client):
-        resp = client.get("/models/org__model-a/tasks/TaskA")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert len(data) == 1
-        assert data[0]["score"] == 85.0
-
-    def test_model_not_found(self, client):
-        resp = client.get("/models/nonexistent/tasks")
-        assert resp.status_code == 404
-
-    def test_model_task_not_found(self, client):
-        resp = client.get("/models/org__model-a/tasks/NonexistentTask")
-        assert resp.status_code == 404
+@pytest.mark.asyncio
+async def test_list_models(client):
+    resp = await client.get("/models")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 2
+    names = {m["name"] for m in data}
+    assert "org/model-a" in names
+    assert "org/model-b" in names
 
 
-class TestBenchmarks:
-    def test_list(self, client):
-        resp = client.get("/benchmarks")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert len(data) == 1
-        assert data[0]["name"] == "TestBench"
-
-    def test_rankings(self, client):
-        resp = client.get("/benchmarks/TestBench/rankings")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["benchmark_name"] == "TestBench"
-        assert len(data["rankings"]) == 2
-        # model-b should rank first (0.90 on TaskA only) vs model-a (avg 0.785)
-        assert data["rankings"][0]["rank"] == 1
-
-    def test_benchmark_model(self, client):
-        resp = client.get("/benchmarks/TestBench/models/org__model-a")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["model_name"] == "org/model-a"
-        assert data["avg_score"] == 78.5
-
-    def test_benchmark_not_found(self, client):
-        resp = client.get("/benchmarks/Nonexistent/rankings")
-        assert resp.status_code == 404
+@pytest.mark.asyncio
+async def test_list_models_filter_name(client):
+    resp = await client.get("/models", params={"name": "model-a"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["name"] == "org/model-a"
 
 
-class TestTasks:
-    def test_list_all(self, client):
-        resp = client.get("/tasks")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert len(data) == 3
-
-    def test_filter_by_type(self, client):
-        resp = client.get("/tasks", params={"type": "Retrieval"})
-        assert resp.status_code == 200
-        data = resp.json()
-        assert all(t["type"] == "Retrieval" for t in data)
-
-    def test_filter_by_language(self, client):
-        resp = client.get("/tasks", params={"language": "cmn"})
-        assert resp.status_code == 200
-        data = resp.json()
-        assert len(data) == 1
-        assert data[0]["name"] == "TaskC"
-
-    def test_task_rankings(self, client):
-        resp = client.get("/tasks/TaskA/rankings")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["task_name"] == "TaskA"
-        assert len(data["rankings"]) == 2
-        assert data["rankings"][0]["model_name"] == "org/model-b"
-        assert data["rankings"][0]["score"] == 90.0
-
-    def test_task_not_found(self, client):
-        resp = client.get("/tasks/NonexistentTask/rankings")
-        assert resp.status_code == 404
+@pytest.mark.asyncio
+async def test_list_models_filter_modality(client):
+    resp = await client.get("/models", params={"modality": "image"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["name"] == "org/model-b"
 
 
-class TestCompare:
-    def test_compare(self, client):
-        resp = client.get("/compare", params={
-            "models": "org__model-a,org__model-b",
-            "benchmark": "TestBench",
-        })
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["benchmark_name"] == "TestBench"
-        assert len(data["models"]) == 2
+@pytest.mark.asyncio
+async def test_list_models_filter_min_tasks(client):
+    resp = await client.get("/models", params={"min_tasks": 2})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["name"] == "org/model-a"
 
-    def test_compare_model_not_found(self, client):
-        resp = client.get("/compare", params={
-            "models": "org__model-a,nonexistent__model",
-            "benchmark": "TestBench",
-        })
-        assert resp.status_code == 404
 
-    def test_compare_benchmark_not_found(self, client):
-        resp = client.get("/compare", params={
-            "models": "org__model-a,org__model-b",
-            "benchmark": "Nonexistent",
-        })
-        assert resp.status_code == 404
+@pytest.mark.asyncio
+async def test_get_model_tasks(client):
+    encoded = encode_model_name("org/model-a")
+    resp = await client.get(f"/models/{encoded}/tasks")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 2
+    # Sorted by score desc
+    assert data[0]["main_score"] >= data[1]["main_score"]
 
-    def test_compare_too_few_models(self, client):
-        resp = client.get("/compare", params={
-            "models": "org__model-a",
-            "benchmark": "TestBench",
-        })
-        assert resp.status_code == 400
+
+@pytest.mark.asyncio
+async def test_get_model_tasks_not_found(client):
+    resp = await client.get("/models/nonexistent/tasks")
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_get_model_task_detail(client):
+    encoded = encode_model_name("org/model-a")
+    resp = await client.get(f"/models/{encoded}/tasks/STS12")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["task_name"] == "STS12"
+    assert data["scores"]["test"][0]["main_score"] == 85.0
+
+
+@pytest.mark.asyncio
+async def test_list_benchmarks(client):
+    resp = await client.get("/benchmarks")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["name"] == "TestBench"
+
+
+@pytest.mark.asyncio
+async def test_benchmark_rankings(client):
+    resp = await client.get("/benchmarks/TestBench/rankings")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 2
+    # model-b has 90.0 on STS12 only, model-a has (85+60)/2 = 72.5
+    assert data[0]["rank"] == 1
+    assert data[0]["model_name"] == "org/model-b"
+    assert data[0]["score"] == 90.0
+
+
+@pytest.mark.asyncio
+async def test_benchmark_rankings_not_found(client):
+    resp = await client.get("/benchmarks/NonExistent/rankings")
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_benchmark_model(client):
+    encoded = encode_model_name("org/model-a")
+    resp = await client.get(f"/benchmarks/TestBench/models/{encoded}")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["model_name"] == "org/model-a"
+    assert data["benchmark_name"] == "TestBench"
+    assert len(data["tasks"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_list_tasks(client):
+    resp = await client.get("/tasks")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 2
+
+
+@pytest.mark.asyncio
+async def test_list_tasks_filter_type(client):
+    resp = await client.get("/tasks", params={"type": "STS"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["name"] == "STS12"
+
+
+@pytest.mark.asyncio
+async def test_list_tasks_filter_language(client):
+    resp = await client.get("/tasks", params={"language": "eng-Latn"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 2
+
+
+@pytest.mark.asyncio
+async def test_task_rankings(client):
+    resp = await client.get("/tasks/STS12/rankings")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 2
+    assert data[0]["rank"] == 1
+    assert data[0]["model_name"] == "org/model-b"
+    assert data[0]["score"] == 90.0
+
+
+@pytest.mark.asyncio
+async def test_task_rankings_top_n(client):
+    resp = await client.get("/tasks/STS12/rankings", params={"top_n": 1})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+
+
+@pytest.mark.asyncio
+async def test_compare(client):
+    m1 = encode_model_name("org/model-a")
+    m2 = encode_model_name("org/model-b")
+    resp = await client.get(
+        "/compare", params={"models": f"{m1},{m2}", "benchmark": "TestBench"}
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 2
+    assert data[0]["model_name"] == "org/model-a"
+    assert data[1]["model_name"] == "org/model-b"
+    # model-a has both tasks, model-b only STS12
+    assert data[0]["tasks"]["STS12"] == 85.0
+    assert data[0]["tasks"]["ArguAna"] == 60.0
+    assert data[1]["tasks"]["STS12"] == 90.0
+    assert data[1]["tasks"]["ArguAna"] is None
+
+
+@pytest.mark.asyncio
+async def test_compare_benchmark_not_found(client):
+    resp = await client.get(
+        "/compare",
+        params={"models": "org__model-a", "benchmark": "NonExistent"},
+    )
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_compare_model_not_found(client):
+    resp = await client.get(
+        "/compare",
+        params={"models": "nonexistent", "benchmark": "TestBench"},
+    )
+    assert resp.status_code == 404

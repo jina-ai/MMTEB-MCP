@@ -1,68 +1,52 @@
 """Compare endpoint."""
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
-from src.models import CompareModelScores, CompareResponse, TaskScoreResponse
+from src.data_loader import DataStore, decode_model_name
+from src.models import CompareResult
 
 router = APIRouter(tags=["compare"])
 
 
-def _get_store():
-    from src.main import store
-
-    return store
+def get_store(request: Request) -> DataStore:
+    return request.app.state.store
 
 
-def _decode_model_name(model_name: str) -> str:
-    return model_name.replace("__", "/")
-
-
-@router.get("/compare", response_model=CompareResponse)
-def compare_models(
-    models: str = Query(..., description="Comma-separated model names (use __ instead of /)"),
+@router.get("/compare", response_model=list[CompareResult])
+async def compare_models(
+    request: Request,
+    models: str = Query(..., description="Comma-separated model names (use __ for /)"),
     benchmark: str = Query(..., description="Benchmark name"),
 ):
-    s = _get_store()
-    if benchmark not in s.benchmarks:
-        raise HTTPException(status_code=404, detail=f"Benchmark not found: {benchmark}")
+    store = get_store(request)
 
-    model_names_raw = [m.strip() for m in models.split(",") if m.strip()]
-    if len(model_names_raw) < 2:
-        raise HTTPException(status_code=400, detail="Provide at least 2 models to compare")
-
-    task_names = s.benchmark_tasks[benchmark]
-    results = []
-
-    for raw_name in model_names_raw:
-        decoded = _decode_model_name(raw_name)
-        if decoded not in s.models:
-            raise HTTPException(status_code=404, detail=f"Model not found: {decoded}")
-
-        model_task_map = s.model_tasks.get(decoded, {})
-        task_scores = []
-        main_scores = []
-
-        for task_name in task_names:
-            scores = model_task_map.get(task_name, [])
-            for ts in scores:
-                task_scores.append(
-                    TaskScoreResponse(
-                        task_name=ts.task_name,
-                        subset=ts.subset,
-                        split=ts.split,
-                        score=s.score_pct(ts.main_score),
-                        languages=ts.languages,
-                    )
-                )
-                main_scores.append(ts.main_score)
-
-        avg = s.score_pct(sum(main_scores) / len(main_scores)) if main_scores else None
-        results.append(
-            CompareModelScores(
-                model_name=decoded,
-                avg_score=avg,
-                task_scores=task_scores,
-            )
+    if benchmark not in store.benchmark_tasks:
+        raise HTTPException(
+            status_code=404, detail=f"Benchmark '{benchmark}' not found"
         )
 
-    return CompareResponse(benchmark_name=benchmark, models=results)
+    model_names = [decode_model_name(m.strip()) for m in models.split(",")]
+    task_names = store.benchmark_tasks[benchmark]
+
+    results = []
+    for model_name in model_names:
+        if model_name not in store.model_tasks:
+            raise HTTPException(
+                status_code=404, detail=f"Model '{model_name}' not found"
+            )
+        task_scores = {}
+        score_values = []
+        for task_name in task_names:
+            score = store.task_rankings.get(task_name, {}).get(model_name)
+            task_scores[task_name] = score
+            if score is not None:
+                score_values.append(score)
+        avg = round(sum(score_values) / len(score_values), 2) if score_values else None
+        results.append(
+            CompareResult(
+                model_name=model_name,
+                tasks=task_scores,
+                average_score=avg,
+            )
+        )
+    return results
