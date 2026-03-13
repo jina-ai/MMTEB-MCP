@@ -56,7 +56,21 @@ def load_data_sync() -> DataStore:
 
 
 async def load_data() -> DataStore:
-    """Download cached results and build the in-memory data store."""
+    """Load pre-built pickle if available, otherwise parse from JSON."""
+    # Fast path: pre-built pickle from Docker build
+    pickle_path = Path("/tmp/mteb_cache/datastore.pkl")
+    if pickle_path.is_file():
+        import pickle
+        logger.info("Loading pre-built DataStore from pickle...")
+        with open(pickle_path, "rb") as f:
+            store = pickle.load(f)
+        logger.info(
+            "Loaded %d models, %d tasks, %d benchmarks from pickle",
+            store.total_models, store.total_tasks, store.total_benchmarks,
+        )
+        return store
+
+    # Slow path: parse from JSON
     store = DataStore()
 
     # Try local cache first, then download

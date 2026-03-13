@@ -10,13 +10,16 @@ COPY pyproject.toml uv.lock ./
 RUN uv venv .venv && uv sync --frozen --no-dev --no-cache
 
 COPY src/ src/
+COPY scripts/ scripts/
 
-# Bake the cached results into the image so cold start doesn't need to download 100MB
+# Download data and pre-build DataStore pickle at build time
 RUN mkdir -p /tmp/mteb_cache && \
     curl -L -o /tmp/mteb_cache/__cached_results.json.gz \
     "https://raw.githubusercontent.com/embeddings-benchmark/results/cached-data/__cached_results.json.gz" && \
     python -c "import gzip,pathlib; d=gzip.decompress(pathlib.Path('/tmp/mteb_cache/__cached_results.json.gz').read_bytes()); pathlib.Path('/tmp/mteb_cache/__cached_results.json').write_bytes(d)" && \
-    rm /tmp/mteb_cache/__cached_results.json.gz
+    rm /tmp/mteb_cache/__cached_results.json.gz && \
+    .venv/bin/python scripts/prebuild_data.py && \
+    rm /tmp/mteb_cache/__cached_results.json
 
 EXPOSE 8080
 
