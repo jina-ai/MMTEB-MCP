@@ -2,12 +2,21 @@ FROM python:3.12-slim
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache
 
 COPY src/ src/
+
+# Bake the cached results into the image so cold start doesn't need to download 100MB
+RUN mkdir -p /tmp/mteb_cache && \
+    curl -L -o /tmp/mteb_cache/__cached_results.json.gz \
+    "https://raw.githubusercontent.com/embeddings-benchmark/results/cached-data/__cached_results.json.gz" && \
+    python -c "import gzip,pathlib; d=gzip.decompress(pathlib.Path('/tmp/mteb_cache/__cached_results.json.gz').read_bytes()); pathlib.Path('/tmp/mteb_cache/__cached_results.json').write_bytes(d)" && \
+    rm /tmp/mteb_cache/__cached_results.json.gz
 
 EXPOSE 8080
 
