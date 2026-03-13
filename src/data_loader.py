@@ -3,12 +3,11 @@
 import gzip
 import json
 import logging
-from collections import defaultdict
 import os
+from collections import defaultdict
 from pathlib import Path
 
 import httpx
-import mteb
 
 logger = logging.getLogger(__name__)
 
@@ -17,40 +16,32 @@ CACHED_RESULTS_URL = (
     "embeddings-benchmark/results/cached-data/__cached_results.json.gz"
 )
 
+# Static metadata exported from mteb package (no runtime dependency needed)
+_DATA_DIR = Path(__file__).parent / "data"
+
 
 class DataStore:
     """In-memory store for parsed MTEB benchmark results."""
 
     def __init__(self):
-        # model_name -> {task_name -> task_result_dict}
         self.model_tasks: dict[str, dict[str, dict]] = {}
-        # model_name -> list of modalities
         self.model_modalities: dict[str, list[str]] = {}
-        # task_name -> {model_name -> main_score (percentage)}
         self.task_rankings: dict[str, dict[str, float]] = defaultdict(dict)
-        # benchmark_name -> list of task names
         self.benchmark_tasks: dict[str, list[str]] = {}
-        # benchmark_name -> benchmark metadata
         self.benchmark_meta: dict[str, dict] = {}
-        # task_name -> task metadata (type, languages, main_score metric)
         self.task_meta: dict[str, dict] = {}
-        # all known task names from results
         self.all_task_names: set[str] = set()
-        # task_name -> task_type
         self.task_type_map: dict[str, str] = {}
-        # stats
         self.total_models: int = 0
         self.total_tasks: int = 0
         self.total_benchmarks: int = 0
 
 
 def encode_model_name(name: str) -> str:
-    """Convert model name with / to URL-safe format using __."""
     return name.replace("/", "__")
 
 
 def decode_model_name(encoded: str) -> str:
-    """Convert URL-safe model name back to original format."""
     return encoded.replace("__", "/")
 
 
@@ -71,7 +62,6 @@ async def load_data() -> DataStore:
     # Try local cache first, then download
     local_cache = Path(os.environ.get("MTEB_LOCAL_CACHE", ""))
     if not local_cache.name:
-        # Default local paths to try
         for p in [
             Path("/Users/hanxiao/.cache/mteb/leaderboard/__cached_results.json"),
             Path("/tmp/mteb_cache/__cached_results.json"),
@@ -92,7 +82,6 @@ async def load_data() -> DataStore:
             "media.githubusercontent.com/media",
         )
         async with httpx.AsyncClient(timeout=300.0, follow_redirects=True) as client:
-            # Try raw first, fallback to LFS media URL
             resp = await client.get(CACHED_RESULTS_URL)
             if resp.status_code != 200 or b"git-lfs" in resp.content[:100]:
                 logger.info("Trying LFS media URL...")
@@ -103,7 +92,6 @@ async def load_data() -> DataStore:
         data = json.loads(raw)
         logger.info("Cached results downloaded and decompressed")
 
-        # Cache locally for faster restart
         cache_dir = Path("/tmp/mteb_cache")
         cache_dir.mkdir(exist_ok=True)
         with open(cache_dir / "__cached_results.json", "w") as f:
@@ -127,7 +115,6 @@ async def load_data() -> DataStore:
                 "scores": task_result.get("scores", {}),
                 "evaluation_time": task_result.get("evaluation_time"),
             }
-            # Compute main score for rankings
             main_score = _compute_main_score(task_result.get("scores", {}))
             if main_score is not None:
                 store.task_rankings[task_name][model_name] = round(
@@ -137,10 +124,8 @@ async def load_data() -> DataStore:
     store.total_models = len(store.model_tasks)
     logger.info("Loaded %d models", store.total_models)
 
-    # Load task metadata from mteb package
+    # Load static metadata from bundled JSON files
     _load_task_metadata(store)
-
-    # Load benchmark definitions from mteb package
     _load_benchmark_metadata(store)
 
     store.total_tasks = len(store.task_meta)
@@ -153,7 +138,6 @@ async def load_data() -> DataStore:
 
 
 def _compute_main_score(scores: dict) -> float | None:
-    """Compute average main_score across all splits/subsets."""
     values = []
     for split, subsets in scores.items():
         for subset in subsets:
@@ -165,39 +149,29 @@ def _compute_main_score(scores: dict) -> float | None:
 
 
 def _load_task_metadata(store: DataStore):
-    """Load task metadata from the mteb package."""
+    """Load task metadata from bundled JSON."""
     try:
-        all_tasks = mteb.get_tasks()
-        for task in all_tasks:
-            m = task.metadata
-            task_type = str(m.type) if m.type else ""
-            store.task_meta[m.name] = {
-                "name": m.name,
-                "type": task_type,
-                "main_score": m.main_score,
-                "languages": list(m.eval_langs) if m.eval_langs else [],
-                "description": m.description or "",
-                "reference": m.reference or "",
-                "domains": list(m.domains) if m.domains else [],
-            }
-            store.task_type_map[m.name] = task_type
+        with open(_DATA_DIR / "tasks.json") as f:
+            tasks = json.load(f)
+        for name, meta in tasks.items():
+            store.task_meta[name] = meta
+            store.task_type_map[name] = meta.get("type", "")
     except Exception:
-        logger.exception("Failed to load task metadata from mteb")
+        logger.exception("Failed to load task metadata")
 
 
 def _load_benchmark_metadata(store: DataStore):
-    """Load benchmark definitions from the mteb package."""
+    """Load benchmark definitions from bundled JSON."""
     try:
-        benchmarks = mteb.get_benchmarks()
-        for b in benchmarks:
-            task_names = [t.metadata.name for t in b.tasks] if b.tasks else []
-            store.benchmark_tasks[b.name] = task_names
-            store.benchmark_meta[b.name] = {
-                "name": b.name,
-                "description": b.description or "",
-                "reference": b.reference or "",
-                "num_tasks": len(task_names),
-                "display_on_leaderboard": getattr(b, "display_on_leaderboard", True),
+        with open(_DATA_DIR / "benchmarks.json") as f:
+            benchmarks = json.load(f)
+        for name, meta in benchmarks.items():
+            store.benchmark_tasks[name] = meta.get("tasks", [])
+            store.benchmark_meta[name] = {
+                "name": meta["name"],
+                "description": meta.get("description", ""),
+                "reference": meta.get("reference", ""),
+                "num_tasks": meta.get("num_tasks", 0),
             }
     except Exception:
-        logger.exception("Failed to load benchmark metadata from mteb")
+        logger.exception("Failed to load benchmark metadata")

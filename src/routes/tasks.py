@@ -69,15 +69,7 @@ async def get_task_info(request: Request, task_name: str):
     if not meta:
         raise HTTPException(status_code=404, detail=f"Task '{task_name}' not found")
 
-    # Try to get descriptive stats from mteb
-    descriptive_stats = None
-    try:
-        import mteb
-        task_obj = mteb.get_task(task_name)
-        if hasattr(task_obj.metadata, "descriptive_stats") and task_obj.metadata.descriptive_stats:
-            descriptive_stats = task_obj.metadata.descriptive_stats
-    except Exception:
-        pass
+    descriptive_stats = None  # available in bundled metadata if present
 
     num_models = len(store.task_rankings.get(task_name, {}))
     scores = list(store.task_rankings.get(task_name, {}).values())
