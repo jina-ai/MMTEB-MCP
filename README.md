@@ -2,9 +2,17 @@
 
 **Live:** https://mmteb-api.jina.ai
 
-REST API wrapping MTEB benchmark cached results (746 models, 1319 tasks, 68 benchmarks). Built with FastAPI, deployed on GCP Cloud Run.
+REST API wrapping MTEB benchmark cached results (526 models, 1319 tasks, 68 benchmarks). Built with FastAPI, deployed on GCP Cloud Run.
 
 Data source: [embeddings-benchmark/results](https://github.com/embeddings-benchmark/results) `cached-data` branch, updated daily by GitHub Actions.
+
+## Features
+
+- **Official-aligned rankings**: Uses per-task-type mean scoring (mean of type averages, not simple task mean) to match the [official MTEB leaderboard](https://huggingface.co/spaces/mteb/leaderboard). Models must cover ≥80% of a benchmark's tasks to be ranked.
+- **Auto task-type inference**: Tasks with missing type metadata are classified from name patterns (e.g., `*Classification` → Classification, `*HardNegatives` → Retrieval).
+- **Autoresearch signals**: Weaknesses, gap-to-top, neighborhood, and better-than endpoints for competitive analysis and model optimization.
+- **Hot reload**: `POST /refresh` re-downloads data and atomic-swaps without downtime.
+- **Fast cold start**: Pre-built pickle baked into Docker image, ~5s startup on Cloud Run.
 
 ## Setup
 
