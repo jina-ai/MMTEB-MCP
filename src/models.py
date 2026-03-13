@@ -70,3 +70,28 @@ class StatsResponse(BaseModel):
     total_models: int
     total_tasks: int
     total_benchmarks: int
+
+
+class TaskInfo(BaseModel):
+    """Detailed task information for autoresearch KPI assessment."""
+    name: str
+    type: str
+    main_score: str
+    languages: list[str]
+    description: str = ""
+    reference: str = ""
+    domains: list[str] = []
+    num_models_evaluated: int = 0
+    score_distribution: dict | None = None  # min/max/mean/median/p25/p75
+    descriptive_stats: dict | None = None  # from mteb task metadata
+
+
+class GapEntry(BaseModel):
+    """A model that beats the reference model, with the gap."""
+    rank: int
+    model_name: str
+    encoded_model_name: str
+    score: float
+    gap: float  # score - reference_score
+    reference_model: str
+    reference_score: float

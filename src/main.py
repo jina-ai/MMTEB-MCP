@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.data_loader import load_data
-from src.routes import benchmarks, compare, health, models, tasks
+from src.routes import benchmarks, compare, health, models, tasks, refresh
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -41,3 +41,4 @@ app.include_router(models.router)
 app.include_router(benchmarks.router)
 app.include_router(tasks.router)
 app.include_router(compare.router)
+app.include_router(refresh.router)
