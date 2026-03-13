@@ -4,6 +4,8 @@ import gzip
 import json
 import logging
 from collections import defaultdict
+import os
+from pathlib import Path
 
 import httpx
 import mteb
@@ -34,6 +36,8 @@ class DataStore:
         self.task_meta: dict[str, dict] = {}
         # all known task names from results
         self.all_task_names: set[str] = set()
+        # task_name -> task_type
+        self.task_type_map: dict[str, str] = {}
         # stats
         self.total_models: int = 0
         self.total_tasks: int = 0
@@ -54,14 +58,47 @@ async def load_data() -> DataStore:
     """Download cached results and build the in-memory data store."""
     store = DataStore()
 
-    logger.info("Downloading cached results from %s", CACHED_RESULTS_URL)
-    async with httpx.AsyncClient(timeout=120.0, follow_redirects=True) as client:
-        resp = await client.get(CACHED_RESULTS_URL)
-        resp.raise_for_status()
+    # Try local cache first, then download
+    local_cache = Path(os.environ.get("MTEB_LOCAL_CACHE", ""))
+    if not local_cache.name:
+        # Default local paths to try
+        for p in [
+            Path("/Users/hanxiao/.cache/mteb/leaderboard/__cached_results.json"),
+            Path("/tmp/mteb_cache/__cached_results.json"),
+        ]:
+            if p.exists():
+                local_cache = p
+                break
 
-    raw = gzip.decompress(resp.content)
-    data = json.loads(raw)
-    logger.info("Cached results downloaded and decompressed")
+    if local_cache.exists():
+        logger.info("Loading from local cache: %s", local_cache)
+        with open(local_cache) as f:
+            data = json.load(f)
+        logger.info("Loaded from local cache")
+    else:
+        logger.info("Downloading cached results from %s", CACHED_RESULTS_URL)
+        lfs_url = CACHED_RESULTS_URL.replace(
+            "raw.githubusercontent.com",
+            "media.githubusercontent.com/media",
+        )
+        async with httpx.AsyncClient(timeout=300.0, follow_redirects=True) as client:
+            # Try raw first, fallback to LFS media URL
+            resp = await client.get(CACHED_RESULTS_URL)
+            if resp.status_code != 200 or b"git-lfs" in resp.content[:100]:
+                logger.info("Trying LFS media URL...")
+                resp = await client.get(lfs_url)
+            resp.raise_for_status()
+
+        raw = gzip.decompress(resp.content)
+        data = json.loads(raw)
+        logger.info("Cached results downloaded and decompressed")
+
+        # Cache locally for faster restart
+        cache_dir = Path("/tmp/mteb_cache")
+        cache_dir.mkdir(exist_ok=True)
+        with open(cache_dir / "__cached_results.json", "w") as f:
+            json.dump(data, f)
+        logger.info("Cached to %s", cache_dir)
 
     # Parse model results
     for model_result in data.get("model_results", []):
@@ -123,15 +160,17 @@ def _load_task_metadata(store: DataStore):
         all_tasks = mteb.get_tasks()
         for task in all_tasks:
             m = task.metadata
+            task_type = str(m.type) if m.type else ""
             store.task_meta[m.name] = {
                 "name": m.name,
-                "type": m.type,
+                "type": task_type,
                 "main_score": m.main_score,
                 "languages": list(m.eval_langs) if m.eval_langs else [],
                 "description": m.description or "",
                 "reference": m.reference or "",
                 "domains": list(m.domains) if m.domains else [],
             }
+            store.task_type_map[m.name] = task_type
     except Exception:
         logger.exception("Failed to load task metadata from mteb")
 

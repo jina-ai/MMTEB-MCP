@@ -8,7 +8,7 @@ env:
   PROJECT_ID: jinaai-public
   REGION: us-central1
   SERVICE: mmteb-api
-  WIF_PROVIDER: projects/974786800674/locations/global/workloadIdentityPools/github-actions-pool/providers/github-actions-provider
+  WIF_PROVIDER: projects/555192235760/locations/global/workloadIdentityPools/github-pool/providers/github-provider
   WIF_SERVICE_ACCOUNT: github-actions@jinaai-public.iam.gserviceaccount.com
 
 jobs:
@@ -45,8 +45,11 @@ jobs:
             --image $IMAGE \
             --region ${{ env.REGION }} \
             --project ${{ env.PROJECT_ID }} \
-            --memory 256Mi \
+            --memory 2Gi \
             --cpu 1 \
             --min-instances 0 \
             --max-instances 1 \
-            --allow-unauthenticated
+            --allow-unauthenticated \
+            --timeout 300 \
+            --concurrency 80 \
+            --set-env-vars "PYTHONUNBUFFERED=1"

@@ -58,6 +58,63 @@ async def get_model_tasks(request: Request, model_name: str):
     return results
 
 
+@router.get("/models/{model_name}/rank")
+async def get_model_rank(request: Request, model_name: str):
+    """Get a model's rank and percentile on all benchmarks it has results for."""
+    store = get_store(request)
+    real_name = decode_model_name(model_name)
+    if real_name not in store.model_tasks:
+        raise HTTPException(status_code=404, detail=f"Model '{real_name}' not found")
+
+    benchmark_ranks = []
+    for bench_name, task_names in store.benchmark_tasks.items():
+        if not task_names:
+            continue
+        # Compute model's avg on this benchmark
+        model_scores = []
+        for task_name in task_names:
+            score = store.task_rankings.get(task_name, {}).get(real_name)
+            if score is not None:
+                model_scores.append(score)
+
+        if not model_scores:
+            continue
+
+        my_avg = sum(model_scores) / len(model_scores)
+
+        # Compute all models' avg on this benchmark
+        from collections import defaultdict
+        all_model_scores: dict[str, list[float]] = defaultdict(list)
+        for task_name in task_names:
+            for mn, sc in store.task_rankings.get(task_name, {}).items():
+                all_model_scores[mn].append(sc)
+
+        all_avgs = sorted(
+            [(mn, sum(scs) / len(scs)) for mn, scs in all_model_scores.items()],
+            key=lambda x: x[1],
+            reverse=True,
+        )
+        rank = next(i + 1 for i, (mn, _) in enumerate(all_avgs) if mn == real_name)
+        total = len(all_avgs)
+
+        benchmark_ranks.append({
+            "benchmark": bench_name,
+            "rank": rank,
+            "total_models": total,
+            "percentile": round((1 - (rank - 1) / total) * 100, 1),
+            "average_score": round(my_avg, 2),
+            "tasks_evaluated": len(model_scores),
+            "tasks_total": len(task_names),
+        })
+
+    benchmark_ranks.sort(key=lambda x: x["percentile"], reverse=True)
+
+    return {
+        "model_name": real_name,
+        "benchmarks": benchmark_ranks,
+    }
+
+
 @router.get("/models/{model_name}/tasks/{task_name}", response_model=TaskDetail)
 async def get_model_task_detail(request: Request, model_name: str, task_name: str):
     store = get_store(request)
@@ -81,6 +138,13 @@ async def get_model_task_detail(request: Request, model_name: str, task_name: st
             )
             for s in subsets
         ]
+    # Get rank on this task
+    rankings = store.task_rankings.get(task_name, {})
+    sorted_scores = sorted(rankings.values(), reverse=True)
+    ref_score_raw = rankings.get(real_name)
+    rank = sorted_scores.index(ref_score_raw) + 1 if ref_score_raw is not None else None
+    total = len(sorted_scores)
+
     return TaskDetail(
         task_name=task_data["task_name"],
         dataset_revision=task_data.get("dataset_revision"),

@@ -11,4 +11,7 @@ COPY src/ src/
 
 EXPOSE 8080
 
-CMD ["uv", "run", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8080"]
+# Cloud Run sends SIGTERM, give time for graceful shutdown
+ENV PYTHONUNBUFFERED=1
+
+CMD ["uv", "run", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8080", "--timeout-keep-alive", "120"]
