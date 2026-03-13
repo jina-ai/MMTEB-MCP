@@ -60,17 +60,22 @@ async def load_data() -> DataStore:
     store = DataStore()
 
     # Try local cache first, then download
-    local_cache = Path(os.environ.get("MTEB_LOCAL_CACHE", ""))
-    if not local_cache.name:
+    env_cache = os.environ.get("MTEB_LOCAL_CACHE", "")
+    local_cache = None
+    if env_cache:
+        p = Path(env_cache)
+        if p.is_file():
+            local_cache = p
+    if local_cache is None:
         for p in [
             Path("/Users/hanxiao/.cache/mteb/leaderboard/__cached_results.json"),
             Path("/tmp/mteb_cache/__cached_results.json"),
         ]:
-            if p.exists():
+            if p.is_file():
                 local_cache = p
                 break
 
-    if local_cache.exists():
+    if local_cache is not None:
         logger.info("Loading from local cache: %s", local_cache)
         with open(local_cache) as f:
             data = json.load(f)
