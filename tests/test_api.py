@@ -111,6 +111,11 @@ def _make_store() -> DataStore:
         },
     }
 
+    store.task_type_map = {
+        "STS12": "STS",
+        "ArguAna": "Retrieval",
+    }
+
     store.total_models = 2
     store.total_tasks = 2
     store.total_benchmarks = 1
@@ -126,6 +131,7 @@ def test_store():
 @pytest.fixture
 async def client(test_store):
     app.state.store = test_store
+    app.state.loading = False
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
@@ -135,7 +141,9 @@ async def client(test_store):
 async def test_health(client):
     resp = await client.get("/health")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok"}
+    data = resp.json()
+    assert data["status"] == "ok"
+    assert "models" in data
 
 
 @pytest.mark.asyncio

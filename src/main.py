@@ -1,12 +1,13 @@
 """FastAPI application entry point."""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.data_loader import load_data
+from src.data_loader import load_data, load_data_sync, DataStore
 from src.routes import benchmarks, compare, health, models, tasks, refresh
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -15,10 +16,27 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("Loading MTEB data...")
-    app.state.store = await load_data()
-    logger.info("Data loaded, server ready")
+    # Load data in a thread so the server can start listening immediately
+    app.state.store = None
+    app.state.loading = True
+
+    async def _load():
+        try:
+            logger.info("Loading MTEB data in background...")
+            store = await asyncio.get_event_loop().run_in_executor(
+                None, load_data_sync
+            )
+            app.state.store = store
+            logger.info("Data loaded, server ready")
+        except Exception:
+            logger.exception("Failed to load data")
+        finally:
+            app.state.loading = False
+
+    task = asyncio.create_task(_load())
     yield
+    if not task.done():
+        task.cancel()
 
 
 app = FastAPI(
@@ -35,6 +53,21 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def check_ready(request: Request, call_next):
+    """Return 503 if data is still loading, except for /health."""
+    if request.url.path != "/health" and (
+        getattr(request.app.state, "loading", True)
+        or request.app.state.store is None
+    ):
+        return Response(
+            content='{"detail":"Data still loading, please retry in a few seconds"}',
+            status_code=503,
+            media_type="application/json",
+        )
+    return await call_next(request)
+
 
 app.include_router(health.router)
 app.include_router(models.router)

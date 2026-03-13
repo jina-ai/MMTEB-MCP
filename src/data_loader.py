@@ -54,6 +54,16 @@ def decode_model_name(encoded: str) -> str:
     return encoded.replace("__", "/")
 
 
+def load_data_sync() -> DataStore:
+    """Synchronous version of load_data for running in executor thread."""
+    import asyncio
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(load_data())
+    finally:
+        loop.close()
+
+
 async def load_data() -> DataStore:
     """Download cached results and build the in-memory data store."""
     store = DataStore()

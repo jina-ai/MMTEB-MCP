@@ -13,8 +13,14 @@ def get_store(request: Request) -> DataStore:
 
 
 @router.get("/health")
-async def health():
-    return {"status": "ok"}
+async def health(request: Request):
+    loading = getattr(request.app.state, "loading", True)
+    store = getattr(request.app.state, "store", None)
+    if loading:
+        return {"status": "loading"}
+    if store is None:
+        return {"status": "error"}
+    return {"status": "ok", "models": store.total_models, "tasks": store.total_tasks}
 
 
 @router.get("/stats", response_model=StatsResponse)

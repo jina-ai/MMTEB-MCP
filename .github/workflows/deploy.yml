@@ -52,4 +52,5 @@ jobs:
             --allow-unauthenticated \
             --timeout 300 \
             --concurrency 80 \
+            --cpu-boost \
             --set-env-vars "PYTHONUNBUFFERED=1"
