@@ -1,8 +1,8 @@
-# MMTEB API
+# MMTEB MCP
 
-**Live:** https://mmteb-api.jina.ai
+**Live:** https://mmteb-api.jina.ai | **MCP:** https://mmteb-api.jina.ai/mcp
 
-REST API wrapping MTEB benchmark cached results (526 models, 1319 tasks, 68 benchmarks). Built with FastAPI, deployed on GCP Cloud Run.
+REST API + MCP server for MTEB benchmark cached results (526 models, 1319 tasks, 68 benchmarks). Built with FastAPI + Cloudflare Workers.
 
 Data source: [embeddings-benchmark/results](https://github.com/embeddings-benchmark/results) `cached-data` branch, updated daily.
 
@@ -35,7 +35,7 @@ No API key required. The MCP server exposes 10 tools:
 | `list_tasks` | List all evaluation tasks |
 | `get_task_rankings` | Get model rankings for a specific task |
 
-Server info: `https://mmteb-api.jina.ai/mcp/info`
+Server info: `GET https://mmteb-api.jina.ai/mcp`
 
 ## Features
 
