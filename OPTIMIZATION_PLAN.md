@@ -1,589 +1,512 @@
 # jina-embeddings-v5-text-small: MMTEB Optimization Plan
 
+*Generated 2026-03-13 from live mmteb-api.jina.ai data. Scoring: per-task-type mean (official MTEB leaderboard method).*
+
+---
+
 ## 1. Executive Summary
 
 ### Current Position
-- **MTEB(eng, v2)**: Rank 57/344 (83.7th percentile), average score 71.50
-- **MTEB(Multilingual, v2)**: Rank 105/381 (72.7th percentile), average score 67.00
-- **41/41 tasks evaluated** on eng v2 (full coverage)
-- **131/131 tasks evaluated** on multilingual v2 (full coverage)
 
-### Key Strengths
-- Classification: 93.23 avg (top-5 on several tasks: MTOPDomain 98.93, MassiveScenario 92.05)
-- STS: 87.18 avg (STSBenchmark 94.83 rank #2, SICK-R 91.62 rank #3)
-- Strong per-language results: cmn rank 5, pol rank 9, deu rank 13, kor rank 8
+| Benchmark | Rank | Total | Score | Percentile |
+|-----------|------|-------|-------|------------|
+| MTEB(Multilingual, v2) | **#8** | 163 | 59.87 | 95.7% |
+| MTEB(Europe, v1) | **#7** | 161 | 59.17 | 96.3% |
+| MTEB(eng, v2) | **#17** | 182 | 65.50 | 91.2% |
+| LongEmbed | **#10** | 152 | 66.39 | 94.1% |
+| BEIR | **#24** | 209 | 44.69 | 89.0% |
 
-### Key Weaknesses
-- Retrieval: 56.94 avg (gap of 22.81 to #1 per task, 15.13 to top-5 avg)
-- Clustering: 54.69 avg (gap of 19.73 to #1, 12.28 to top-5 avg)
-- PairClassification: 84.95 avg (dragged down by Twitter tasks)
-- Summarization: 31.77 (single task, rank 67/187)
+Full task coverage: 41/41 on eng v2, 131/131 on Multilingual v2.
 
-### Target Position
-- **Phase 1 target**: Rank ~40 (top 12%), score ~73.5 (+2.0)
-- **Phase 2 target**: Rank ~25 (top 7%), score ~75.5 (+4.0)
-- **Phase 3 target**: Rank ~15 (top 4%), score ~77.0+ (+5.5)
+### Target
 
-### Competitive Context
-The top models are mostly 7B+ parameter LLM-based embeddings:
-| Rank | Model | Score | Notes |
-|------|-------|-------|-------|
-| 1 | ai-forever/FRIDA | 84.11 | Russian-origin, full eval |
-| 2 | TencentBAC/Conan-embedding-v1 | 82.17 | Large model |
-| 3 | sensenova/piccolo-large-zh-v2 | 81.67 | Chinese-origin |
-| 7 | BAAI/bge-en-icl | 80.57 | 7B params, ICL |
-| 25 | jxm/cde-small-v2 | 74.86 | Small model, beats us by 3.36 |
-| 28 | infgrad/Jasper-Token-Compression-600M | 74.75 | 600M params, beats us by 3.25 |
-| 57 | **jina-embeddings-v5-text-small** | **71.50** | Our model |
-| 67 | jina-embeddings-v5-text-nano | 70.84 | Our nano variant |
-| 69 | jina-embeddings-v4 | 70.10 | Previous generation |
+| Benchmark | Current | Target | Gap to Close |
+|-----------|---------|--------|--------------|
+| MTEB(eng, v2) | #17 (65.50) | Top 5 (68.40) | +2.90 |
+| MTEB(Multilingual, v2) | #8 (59.87) | Top 5 (62.20) | +2.33 |
 
-Critical insight: **Jasper-Token-Compression-600M (rank 28, score 74.75)** is a similar-size model that beats us by 3.25 points across nearly every task category. This is our most actionable competitive benchmark.
+### Critical Mechanism: Per-Type-Mean Leverage
+
+Overall score = mean of per-type averages. Types with fewer tasks give disproportionate leverage:
+
+| Type (eng v2) | Tasks | Impact per +1pt on ONE task |
+|---------------|-------|-----------------------------|
+| Summarization | 1 | **0.1429** |
+| Reranking | 2 | **0.0714** |
+| PairClassification | 3 | **0.0476** |
+| Classification | 8 | 0.0179 |
+| Clustering | 8 | 0.0179 |
+| STS | 9 | 0.0159 |
+| Retrieval | 10 | 0.0143 |
+
+Improving SummEval by 1 point = improving ALL 10 retrieval tasks by 1 point each.
 
 ---
 
-## 2. Task-Type Gap Analysis
+## 2. Per-Type Gap Analysis
 
-### Retrieval (7 tasks) - CRITICAL GAP
-- **Our avg**: 56.94 | **Top-5 avg**: 72.07 | **Gap**: 15.13
-- **Weight in overall score**: 7/41 = 17.1% of benchmark
-- **Potential score impact**: Closing half the gap to top-5 = +1.29 points overall
+### MTEB(eng, v2) - Gap to Top-5 Average by Type
 
-| Task | Our Score | Top-5 Avg | Gap | Rank | Domain |
-|------|-----------|-----------|-----|------|--------|
-| SCIDOCS | 23.04 | 38.11 | 15.07 | 50/247 | Academic/Scientific |
-| FiQA2018 | 49.63 | 72.48 | 22.85 | 51/236 | Financial |
-| CQADupstackUnixRetrieval | 49.61 | 66.57 | 16.96 | 31/231 | Community QA |
-| CQADupstackGamingRetrieval | 62.16 | 76.06 | 13.90 | 51/232 | Community QA |
-| ArguAna | 65.07 | 86.43 | 21.36 | 42/247 | Argumentation |
-| TRECCOVID | 78.49 | 93.60 | 15.11 | 82/251 | Medical/COVID |
-| Touche2020Retrieval.v3 | 70.59 | 71.23 | 0.64 | 3/177 | Argumentation |
+| Type | Our Avg | Top-5 Avg | Gap | Contribution to Overall Gap |
+|------|---------|-----------|-----|----------------------------|
+| Retrieval (10 tasks) | 60.07 | 73.37 | 13.30 | **1.90** |
+| Clustering (8 tasks) | 54.69 | 66.97 | 12.28 | **1.75** |
+| PairClassification (3 tasks) | 84.95 | 91.53 | 6.58 | **0.94** |
+| Summarization (1 task) | 31.77 | 37.97 | 6.20 | **0.89** |
+| STS (9 tasks) | 87.18 | 90.78 | 3.60 | 0.51 |
+| Classification (8 tasks) | 90.42 | 93.20 | 2.78 | 0.40 |
+| Reranking (2 tasks) | 49.38 | 52.13 | 2.75 | 0.39 |
+| **Total gap to top-5** | | | | **6.78** |
 
-**Pattern**: Massive gaps on domain-specific retrieval (financial, scientific, community QA). The model struggles most with specialized vocabulary and domain-specific relevance patterns.
+We need +2.90 to reach top 5, so we must close **43%** of the total 6.78 gap.
 
-**Jasper-600M comparison on retrieval**:
-- SCIDOCS: 25.51 vs our 23.04 (+2.47)
-- FiQA2018: 53.89 vs our 49.63 (+4.26)
-- CQADupstackGaming: 70.85 vs our 62.16 (+8.69)
-- CQADupstackUnix: 59.13 vs our 49.61 (+9.52)
-- TRECCOVID: 89.92 vs our 78.49 (+11.43)
-- ArguAna: 78.28 vs our 65.07 (+13.21)
+### MTEB(Multilingual, v2) - Gap to Top-5 Average by Type
 
-### Clustering (8 tasks) - MAJOR GAP
-- **Our avg**: 54.69 | **Top-5 avg**: 66.97 | **Gap**: 12.28
-- **Weight in overall score**: 8/41 = 19.5% of benchmark
-- **Potential score impact**: Closing half the gap to top-5 = +1.20 points overall
+| Type | Our Avg | Top-5 Avg | Gap | Contribution to Overall Gap |
+|------|---------|-----------|-----|----------------------------|
+| BitextMining (13) | 69.71 | 90.84 | 21.13 | **2.11** |
+| Retrieval (18) | 64.88 | 77.44 | 12.57 | **1.26** |
+| Unknown (3) | 68.38 | 80.49 | 12.11 | **1.21** |
+| InstructionReranking (3) | 1.34 | 11.50 | 10.16 | **1.02** |
+| Clustering (16) | 53.41 | 61.12 | 7.71 | 0.77 |
+| Classification (40) | 71.54 | 77.99 | 6.45 | 0.65 |
+| STS (16) | 78.85 | 83.77 | 4.92 | 0.49 |
+| PairClassification (11) | 82.93 | 87.36 | 4.43 | 0.44 |
+| Reranking (6) | 65.66 | 69.48 | 3.82 | 0.38 |
+| MultilabelClassification (5) | 41.97 | 41.28 | -0.69 | -0.07 |
+| **Total gap to top-5** | | | | **8.26** |
 
-| Task | Our Score | Top-5 Avg | Gap | Domain |
-|------|-----------|-----------|-----|--------|
-| MedrxivClusteringS2S.v2 | 41.43 | 56.48 | 15.05 | Biomedical |
-| MedrxivClusteringP2P.v2 | 43.51 | 58.24 | 14.73 | Biomedical |
-| BiorxivClusteringP2P.v2 | 47.65 | 67.01 | 19.36 | Biomedical |
-| StackExchangeClustering.v2 | 70.13 | 91.33 | 21.20 | Community QA |
-| TwentyNewsgroupsClustering.v2 | 54.34 | 75.59 | 21.25 | News |
-| StackExchangeClusteringP2P.v2 | 51.95 | 54.56 | 2.61 | Community QA |
-| ArXivHierarchicalClusteringS2S | 62.71 | 65.11 | 2.40 | Academic |
-| ArXivHierarchicalClusteringP2P | 65.79 | 67.44 | 1.65 | Academic |
-
-**Pattern**: Biomedical clustering is catastrophically weak (40s range). StackExchange and newsgroup clustering also have large gaps. The model cannot distinguish fine-grained topical differences in specialized domains.
-
-**Jasper-600M comparison on clustering**:
-- TwentyNewsgroupsClustering: 67.61 vs our 54.34 (+13.27)
-- StackExchangeClustering: 77.23 vs our 70.13 (+7.10)
-- BiorxivClusteringP2P: 51.96 vs our 47.65 (+4.31)
-- MedrxivClusteringS2S: 46.23 vs our 41.43 (+4.80)
-
-### PairClassification (3 tasks) - MODERATE GAP
-- **Our avg**: 84.95 | **Top-5 avg**: 91.53 | **Gap**: 6.58
-- **Weight**: 3/41 = 7.3%
-- **Potential score impact**: Closing half gap = +0.24 points
-
-| Task | Our Score | Top-5 Avg | Gap | Domain |
-|------|-----------|-----------|-----|--------|
-| TwitterSemEval2015 | 72.31 | 85.79 | 13.48 | Social/Twitter |
-| TwitterURLCorpus | 85.99 | 90.72 | 4.73 | Social/Twitter |
-| SprintDuplicateQuestions | 96.56 | 98.08 | 1.52 | Telecom |
-
-**Pattern**: Both weak tasks are Twitter data. The model underperforms heavily on informal, social media text with hashtags, mentions, and abbreviations. Rank 103/224 on TwitterSemEval is our worst percentile (54.5%) across all tasks.
-
-### STS (9 tasks) - MODERATE GAP
-- **Our avg**: 87.18 | **Top-5 avg**: 90.78 | **Gap**: 3.60
-- **Weight**: 9/41 = 22.0%
-- **Potential score impact**: Closing half gap = +0.40 points
-
-The STS gap is mostly driven by BIOSSES (biomedical, gap 7.04) and STS13/STS17 (gaps 6.51 and 5.62). STSBenchmark and SICK-R are already near top (rank 2 and 3).
-
-### Reranking (2 tasks) - SMALL GAP
-- **Our avg**: 49.38 | **Top-5 avg**: 52.13 | **Gap**: 2.75
-- **Weight**: 2/41 = 4.9%
-- Limited impact but AskUbuntuDupQuestions (gap 4.37) is addressable.
-
-### Classification (5 tasks) - SMALL GAP
-- **Our avg**: 93.23 | **Top-5 avg**: 95.00 | **Gap**: 1.78
-- Already strong. MassiveIntentClassification (gap 3.09) is the main opportunity.
-
-### Summarization (1 task) - MODERATE GAP
-- **Score**: 31.77 | **Top-5 avg**: 37.97 | **Gap**: 6.20
-- **Weight**: 1/41 = 2.4%
-- Limited weight but potential for easy improvement.
+We need +2.33 to reach top 5 = close **28%** of the 8.26 gap.
 
 ---
 
-## 3. Priority Matrix
+## 3. Priority Matrix: MTEB(eng, v2)
 
-Tasks ranked by (contribution to overall score improvement) x (feasibility):
+Tasks ranked by potential impact on overall score if we close the full gap to top-5 average.
 
-### Tier 1: High Impact, High Feasibility
-These tasks have large gaps AND the improvements are achievable with training data augmentation.
+| # | Task | Type | Score | Top-5 Avg | Gap | Overall Impact |
+|---|------|------|-------|-----------|-----|----------------|
+| 1 | SummEvalSummarization.v2 | Summarization (1) | 31.77 | 37.97 | 6.20 | **+0.886** |
+| 2 | TwitterSemEval2015 | PairClassification (3) | 72.31 | 85.79 | 13.48 | **+0.642** |
+| 3 | TwentyNewsgroupsClustering.v2 | Clustering (8) | 54.34 | 75.59 | 21.25 | +0.380 |
+| 4 | StackExchangeClustering.v2 | Clustering (8) | 70.13 | 91.33 | 21.20 | +0.379 |
+| 5 | BiorxivClusteringP2P.v2 | Clustering (8) | 47.65 | 67.01 | 19.36 | +0.346 |
+| 6 | FiQA2018 | Retrieval (10) | 49.63 | 72.48 | 22.85 | +0.326 |
+| 7 | AskUbuntuDupQuestions | Reranking (2) | 66.08 | 70.45 | 4.37 | +0.312 |
+| 8 | ArguAna | Retrieval (10) | 65.07 | 86.43 | 21.36 | +0.305 |
+| 9 | MedrxivClusteringS2S.v2 | Clustering (8) | 41.43 | 56.48 | 15.05 | +0.269 |
+| 10 | MedrxivClusteringP2P.v2 | Clustering (8) | 43.51 | 58.24 | 14.73 | +0.263 |
+| 11 | CQADupstackUnixRetrieval | Retrieval (10) | 49.61 | 66.57 | 16.96 | +0.242 |
+| 12 | TwitterURLCorpus | PairClassification (3) | 85.99 | 90.72 | 4.73 | +0.225 |
+| 13 | TRECCOVID | Retrieval (10) | 78.49 | 93.60 | 15.11 | +0.216 |
+| 14 | SCIDOCS | Retrieval (10) | 23.04 | 38.11 | 15.07 | +0.215 |
+| 15 | HotpotQAHardNegatives | Retrieval (10) | 69.94 | 84.56 | 14.62 | +0.209 |
 
-| Priority | Task | Type | Gap to Top-5 | Weight (1/41) | Score Impact | Feasibility |
-|----------|------|------|---------------|---------------|--------------|-------------|
-| 1 | StackExchangeClustering.v2 | Clustering | 21.20 | 2.44% | 0.52 | HIGH - abundant StackExchange data |
-| 2 | TwentyNewsgroupsClustering.v2 | Clustering | 21.25 | 2.44% | 0.52 | HIGH - classic dataset, augmentable |
-| 3 | FiQA2018 | Retrieval | 22.85 | 2.44% | 0.56 | HIGH - financial QA pairs available |
-| 4 | CQADupstackGamingRetrieval | Retrieval | 13.90 | 2.44% | 0.34 | HIGH - StackExchange data |
-| 5 | CQADupstackUnixRetrieval | Retrieval | 16.96 | 2.44% | 0.41 | HIGH - StackExchange data |
-| 6 | ArguAna | Retrieval | 21.36 | 2.44% | 0.52 | MEDIUM - argument mining data |
-| 7 | TwitterSemEval2015 | PairClass | 13.48 | 2.44% | 0.33 | MEDIUM - Twitter NLI data |
-| 8 | BiorxivClusteringP2P.v2 | Clustering | 19.36 | 2.44% | 0.47 | MEDIUM - biomedical data needed |
+**Closing just the top 5 tasks fully = +2.63 pts, nearly enough for top 5.**
 
-### Tier 2: High Impact, Medium Feasibility
-
-| Priority | Task | Type | Gap to Top-5 | Weight (1/41) | Score Impact | Feasibility |
-|----------|------|------|---------------|---------------|--------------|-------------|
-| 9 | TRECCOVID | Retrieval | 15.11 | 2.44% | 0.37 | MEDIUM - COVID literature |
-| 10 | MedrxivClusteringP2P.v2 | Clustering | 14.73 | 2.44% | 0.36 | MEDIUM - biomedical |
-| 11 | MedrxivClusteringS2S.v2 | Clustering | 15.05 | 2.44% | 0.37 | MEDIUM - biomedical |
-| 12 | HotpotQAHardNegatives | Unknown/Retr | 14.62 | 2.44% | 0.36 | MEDIUM - multi-hop QA |
-| 13 | SCIDOCS | Retrieval | 15.07 | 2.44% | 0.37 | MEDIUM - scientific docs |
-| 14 | TweetSentimentExtraction | Unknown/Class | 10.05 | 2.44% | 0.25 | MEDIUM - Twitter data |
-| 15 | ClimateFEVERHardNegatives | Unknown/Retr | 8.96 | 2.44% | 0.22 | MEDIUM - fact verification |
-
-### Tier 3: Lower Impact or Lower Feasibility
-
-| Task | Type | Gap to Top-5 | Score Impact |
-|------|------|--------------|--------------|
-| BIOSSES | STS | 7.04 | 0.17 |
-| STS13 | STS | 6.51 | 0.16 |
-| SummEvalSummarization.v2 | Summarization | 6.20 | 0.15 |
-| STS17 | STS | 5.62 | 0.14 |
-| TwitterURLCorpus | PairClass | 4.73 | 0.12 |
-| AskUbuntuDupQuestions | Reranking | 4.37 | 0.11 |
-
-**Total potential improvement if we close half the gap to top-5 on all tasks: ~5.0 points (71.50 -> 76.50)**
+Closing the top 10 tasks fully = +4.07 pts, which would put us at 69.57 - rank #1.
 
 ---
 
-## 4. Competitive Landscape Analysis
+## 4. Competitive Landscape
 
-### Who Beats Us and Why
+### MTEB(eng, v2) Leaderboard Context
 
-**infgrad/Jasper-Token-Compression-600M (rank 28, 74.75)**
-- Similar parameter count (~600M vs our small model)
-- Beats us on 38/41 tasks where both have scores
-- Largest advantages: ArguAna +13.21, TRECCOVID +11.43, CQADupstackGaming +8.69
-- Their secret: likely heavy hard-negative mining and token compression for efficiency
-- Key takeaway: **a model our size CAN score 74.75** - our architecture is not the bottleneck
+| Rank | Model | Score | Gap from Us | Params |
+|------|-------|-------|-------------|--------|
+| 1 | BOOM_4B_v1 | 69.31 | +3.81 | 4B |
+| 2 | QZhou-Embedding | 68.57 | +3.07 | Unknown |
+| 3 | Seed1.5-Embedding | 68.53 | +3.03 | Unknown |
+| 4 | **Jasper-Token-Compression-600M** | **68.46** | **+2.96** | **600M** |
+| 5 | LGAI-Embedding-Preview | 68.40 | +2.90 | Unknown |
+| 6 | Qwen3-Embedding-8B | 68.39 | +2.89 | 8B |
+| 7 | Seed1.6-embedding | 67.98 | +2.48 | Unknown |
+| 8 | Qwen3-Embedding-4B | 67.74 | +2.24 | 4B |
+| 9 | gemini-embedding-001 | 67.37 | +1.87 | Unknown |
+| 10 | F2LLM-4B | 67.30 | +1.80 | 4B |
+| 15 | voyage-3-m-exp | 65.73 | +0.23 | Unknown |
+| 16 | F2LLM-1.7B | 65.69 | +0.19 | 1.7B |
+| **17** | **jina-v5-text-small** | **65.50** | **---** | **~170M** |
+| 21 | jina-v5-text-nano | 65.04 | -0.46 | ~30M |
 
-**jxm/cde-small-v2 (rank 25, 74.86)**
-- Small model, beats us by 3.36 on partial eval
-- Strong on retrieval: ArguAna 74.96 vs our 65.07, TRECCOVID 80.55 vs our 78.49
-- Contextual Document Embeddings approach - document-aware representations
-- Key takeaway: novel representation approaches can help at small scale
+### Head-to-Head: Jasper-Token-Compression-600M (our #1 comparable-size rival)
 
-**BAAI/bge-en-icl (rank 7, 80.57)**
-- 7B param LLM-based, with in-context learning
-- On shared tasks: ArguAna 83.08 (vs our 65.07), FiQA 59.67 (vs 49.63)
-- Twitter tasks: 79.34 (vs 72.31), 87.86 (vs 85.99)
-- Key takeaway: LLM backbone gives broad coverage; ICL gives task adaptation
+Jasper is rank #4 at 600M params - it proves a sub-1B model can reach top 5.
 
-**Top models (FRIDA 84.11, Conan 82.17)**
-- Likely 7B+ parameters
-- Only evaluated on subset of tasks (2 tasks for FRIDA on eng v2)
-- Their high averages partly reflect selective evaluation on strong tasks
-- Key takeaway: partial evaluation inflates apparent performance
+| Category | Jasper | Us | Delta |
+|----------|--------|-----|-------|
+| Retrieval | ~65.4 avg | 60.07 | **-5.3** |
+| Clustering | ~58.7 avg | 54.69 | **-4.0** |
+| PairClassification | ~90.15 avg | 84.95 | **-5.2** |
+| STS | ~89.0 avg | 87.18 | -1.8 |
+| Classification | ~90.1 avg | 90.42 | **+0.3** |
+| Summarization | 33.66 | 31.77 | -1.9 |
+| Reranking | ~50.6 avg | 49.38 | -1.2 |
 
-### Similar-Size Models That Beat Us
+Biggest per-task deltas vs Jasper:
+- ArguAna: 78.28 vs 65.07 (-13.2)
+- TRECCOVID: 89.92 vs 78.49 (-11.4)
+- TwitterSemEval2015: 83.20 vs 72.31 (-10.9)
+- CQADupstackGaming: 70.85 vs 62.16 (-8.7)
+- CQADupstackUnix: 59.13 vs 49.61 (-9.5)
+- TwentyNewsgroupsClustering: 67.61 vs 54.34 (-13.3)
 
-From the top 100 rankings, models roughly in our parameter range (sub-1B) that outperform:
-1. jxm/cde-small-v2 (74.86) - contextual doc embeddings
-2. infgrad/Jasper-Token-Compression-600M (74.75) - token compression
-3. Alibaba-NLP/gte-modernbert-base (73.43) - ModernBERT backbone
-4. llmrails/ember-v1 (73.13)
-5. Alibaba-NLP/gte-base-en-v1.5 (72.87)
+Our advantages vs Jasper:
+- SICK-R: 91.62 vs 85.30 (+6.3)
+- Banking77: 91.46 vs 87.46 (+4.0)
+- STSBenchmark: 94.83 vs 92.89 (+1.9)
+- Touche2020: 70.59 vs 67.94 (+2.7)
 
----
+### MTEB(Multilingual, v2) Context
 
-## 5. Cross-Benchmark Patterns
-
-### Systematic Weaknesses (consistent across eng v2 and Multilingual v2)
-
-**1. Biomedical/Scientific Domain**
-- BIOSSES: rank 97/228 (STS, biomedical)
-- TRECCOVID: rank 82/251 (Retrieval, COVID medical)
-- BiorxivClusteringP2P: rank 27/196 (better but gap 19.36)
-- MedrxivClusteringP2P: rank 27/201 (gap 14.73)
-- MedrxivClusteringS2S: rank 24/195 (gap 15.05)
-- SCIDOCS: rank 50/247 (academic/scientific retrieval)
-- MTEB(Medical, v1): rank 113/307 (63.5th percentile) - worst single-domain benchmark
-
-**Diagnosis**: The model has insufficient exposure to biomedical and scientific text. PubMed, bioRxiv, medRxiv abstracts, and clinical text are underrepresented in training.
-
-**2. Social Media / Informal Text**
-- TwitterSemEval2015: rank 103/224 (54.5th percentile - worst task)
-- TwitterURLCorpus: rank 83/232 (64.7th percentile)
-- TweetSentimentExtraction: rank 39/226 (better)
-- Multilingual: MacedonianTweetSentiment, BrazilianToxicTweets also weak
-
-**Diagnosis**: Twitter/social media text with hashtags, @mentions, informal language, abbreviations is poorly represented. The tokenizer and training data likely skew toward formal text.
-
-**3. Community QA / Forum Text**
-- CQADupstackGamingRetrieval: rank 51/232
-- CQADupstackUnixRetrieval: rank 31/231
-- StackExchangeClustering.v2: rank 32/195
-- AskUbuntuDupQuestions: rank 28/211
-
-**Diagnosis**: Forum-style text with code snippets, technical jargon, and question-answer formatting is an identifiable weakness.
-
-**4. Financial Domain**
-- FiQA2018: rank 51/236 (gap 22.85 to top-5)
-- FinancialPhrasebankClassification (multilingual): rank 133/164 (19.5th percentile - catastrophic)
-
-**Diagnosis**: Financial text is severely underrepresented. This includes both financial news and financial QA.
-
-**5. Bitext Mining (Multilingual-specific)**
-- BibleNLPBitextMining: 13.56 (gap to best: 85.43)
-- NollySentiBitextMining: 38.82 (gap: 42.01)
-- FloresBitextMining: 57.99 (gap: 41.81)
-- Tatoeba: 61.13 (gap: 32.49)
-
-**Diagnosis**: Cross-lingual alignment, especially for low-resource languages, is weak. This is expected for a text-focused model but represents a major multilingual gap.
-
-**6. Low-Resource African/South Asian Languages**
-- IsiZuluNewsClassification: rank 154/164 (6.7th percentile)
-- AfriSentiClassification: rank 142/164 (14.0th percentile)
-- SiswatiNewsClassification: rank 137/164 (17.1th percentile)
-- SinhalaNewsClassification: rank 54/163
-
-**Diagnosis**: These languages likely have zero or near-zero representation in training data.
+All models above us are 4B+ params. Being #8 as a small model is strong. Key gap: BitextMining (21pt avg gap) and InstructionReranking (10pt gap) - types where scale matters most.
 
 ---
 
-## 6. Training Data Recommendations
+## 5. Cross-Benchmark Weakness Correlation
 
-### Retrieval Training Data (Highest Priority)
+Tasks weak on BOTH eng v2 and Multilingual v2 (genuine model limitations, not benchmark artifacts):
 
-**A. Hard Negative Mining Overhaul**
-The single most impactful change. Our retrieval scores suggest weak hard negatives during contrastive training.
-- Current gap to Jasper-600M on retrieval: 8-13 points per task
-- Implement BM25 hard negatives + cross-encoder reranked negatives
-- Mine negatives from the same domain as each query (in-domain negatives are harder)
-- Target: 10M+ hard negative pairs across domains
+| Task | Eng Percentile | Multi Percentile | Domain |
+|------|---------------|-----------------|--------|
+| TwitterSemEval2015 | 54.5% | - | Social media |
+| BIOSSES | 57.9% | - | Biomedical STS |
+| STS17 | 63.0% | 63.0% | Cross-lingual STS |
+| TwitterURLCorpus | 64.7% | 64.7% | Social media |
+| TRECCOVID | 67.7% | 67.7% | Medical retrieval |
+| SCIDOCS | 80.2% | 80.2% | Academic retrieval |
+| ArguAna | 83.4% | 83.4% | Argument retrieval |
+| StackExchangeClustering.v2 | 84.1% | 84.1% | QA clustering |
+| BiorxivClusteringP2P.v2 | 86.7% | 86.7% | Bio clustering |
 
-**B. Domain-Specific Retrieval Pairs**
-
-| Domain | Target Tasks | Data Sources | Volume Target |
-|--------|-------------|--------------|---------------|
-| Financial | FiQA2018 | FiQA dataset, SEC filings QA, financial news QA, Bloomberg QA pairs | 500K pairs |
-| Scientific | SCIDOCS | S2ORC citation pairs, paper-abstract pairs, SPECTER training data | 1M pairs |
-| Medical/COVID | TRECCOVID, BIOSSES | PubMed QA, BioASQ, CORD-19 query-doc pairs, MedQA | 500K pairs |
-| Community QA | CQADupstack* | Full StackExchange dump (all 170+ sites), title-body pairs, duplicate question pairs | 2M pairs |
-| Argumentation | ArguAna | Args.me corpus, debate.org data, argument-counterargument pairs | 200K pairs |
-| Multi-hop | HotpotQA | HotpotQA full train set, Natural Questions, TriviaQA multi-evidence | 500K pairs |
-
-### Clustering Training Data
-
-Clustering performance correlates with the model's ability to produce well-separated embeddings for different topics.
-
-**A. Topic Classification Pre-training**
-- Train on large-scale topic classification: Wikipedia section headers, Reddit subreddit classification, arXiv categories
-- 20Newsgroups-style data: RSS feed aggregation, news article categorization
-- Biomedical: MeSH heading classification on PubMed abstracts
-
-**B. Contrastive Clustering Objective**
-- Add a clustering-aware training objective where documents from the same cluster should be closer
-- Use datasets: 20Newsgroups, Reuters, StackExchange tags, arXiv categories
-- This directly addresses our 12+ point clustering gap
-
-### PairClassification / Social Media Data
-
-**A. Twitter/Social Media Corpus**
-- Twitter paraphrase pairs from PAWS-Twitter
-- Social media NLI: SNLI/MultiNLI augmented with informal text style
-- Reddit comment pairs (agreement/disagreement)
-- Target: 1M social media text pairs
-
-**B. Informal Text Augmentation**
-- Apply text style transfer to convert formal training pairs to informal style
-- Add hashtag, mention, emoji context
-- Include URL-sharing patterns (for TwitterURLCorpus)
-
-### Multilingual Data Gaps
-
-**A. Low-Resource Language Coverage**
-- IsiZulu, Siswati: South African language corpora (NCHLT, SADiLaR)
-- Sinhala: Sinhala Wikipedia, news corpora
-- African sentiment: AfriSenti training data directly
-
-**B. Bitext Mining**
-- Parallel corpora: OPUS, CCAligned, WikiMatrix for language pairs where we're weak
-- Focus on: Yoruba, Hausa, Swahili, Indonesian pairs
-- Bible translations (for BibleNLPBitextMining)
+Multilingual-only weaknesses:
+- IsiZuluNewsClassification: **6.7%** percentile (near-total failure)
+- AfriSentiClassification: **14.0%** percentile
+- SiswatiNewsClassification: **17.1%** percentile
+- BibleNLPBitextMining: score 13.56, gap to best = 85.43 (catastrophic)
+- InstructionReranking: avg 1.34, top-5 avg 11.50
 
 ---
 
-## 7. Architecture Considerations
+## 6. Task-Specific Strategies for Top 15 Weakest Tasks
 
-### 7.1 Hard Negative Mining Pipeline
-Not architectural per se, but the most impactful infrastructure change:
-- Implement a multi-stage hard negative mining pipeline
-- Stage 1: BM25 retrieval for initial hard negatives
-- Stage 2: Current model inference for semi-hard negatives
-- Stage 3: Cross-encoder scoring for difficulty calibration
-- This is likely what separates Jasper-600M and cde-small-v2 from us
+### 1. SummEvalSummarization.v2 (Overall Impact: +0.886)
 
-### 7.2 Matryoshka Representation Learning (MRL)
-If not already implemented:
-- Train with MRL to improve performance at multiple dimension levels
-- Several top models (Conan, Jasper) use this technique
-- Can improve clustering and retrieval at all granularities
+- **Score**: 31.77 | **Rank**: 67/187 | **Percentile**: 64.7%
+- **Gap to top-5 avg**: 6.20 | **Best**: LGAI-Embedding-Preview (38.93)
+- **Task**: Cosine-spearman between embedding similarity and human summary quality judgments
+- **Why we're weak**: Summarization requires salience detection - distinguishing key information from filler. Our model treats all content equally.
+- **Training data**: SummEval training pairs, CNN/DailyMail with human ratings, TAC summarization data. Create contrastive pairs where good summaries are near source, bad summaries are far.
+- **Gaming vs real**: Medium. Niche metric, but salience detection transfers to retrieval. The leverage is huge because it's the sole Summarization task.
+- **Realistic gain**: +3-4 pts (impact: +0.43 to +0.57 on overall)
 
-### 7.3 Instruction-Tuning
-The gap between our model and instruction-tuned models (bge-en-icl, SFR-Embedding-Mistral) on retrieval and clustering suggests:
-- Add task-type-specific instruction prefixes during training
-- "Retrieve relevant passages for: {query}" vs "Classify the topic of: {text}"
-- This helps the model produce task-appropriate representations
+### 2. TwitterSemEval2015 (Overall Impact: +0.642)
 
-### 7.4 Late Interaction / Token-Level Features
-For retrieval tasks specifically, consider:
-- Hybrid scoring with token-level interactions (ColBERT-style) for hard tasks
-- This could close the retrieval gap without increasing model size
+- **Score**: 72.31 | **Rank**: 103/224 | **Percentile**: 54.5% (our WORST)
+- **Gap to top-5 avg**: 13.48 | **Best**: voyage-large-2-instruct (89.46)
+- **Task**: Paraphrase detection in tweets (max_ap)
+- **Why we're weak**: Short, informal text with hashtags, abbreviations, emoji. The model was likely undertrained on social media register.
+- **Who succeeds**: Jasper (83.2), Conan-v2 (87.8) - both apparently include social media in training mix
+- **Training data**: Twitter paraphrase corpus, PAWS-Twitter, social media NLI, Reddit pairs. Style transfer to augment formal pairs into informal style.
+- **Realistic gain**: +6-8 pts (impact: +0.29 to +0.38 on overall)
 
-### 7.5 Longer Context Handling
-- LongEmbed rank 22/170 (87.6th percentile) - decent but improvable
-- Ensure chunking/pooling strategies handle long documents in clustering tasks (biomedical abstracts can be 300+ tokens)
+### 3. TwentyNewsgroupsClustering.v2 (Overall Impact: +0.380)
 
----
+- **Score**: 54.34 | **Rank**: 30/187 | **Percentile**: 84.5%
+- **Gap to top-5 avg**: 21.25 | **Best**: 87.58
+- **Task**: Cluster newsgroup posts by topic (20 categories)
+- **Why we're weak**: Embeddings optimize for pairwise similarity but not global cluster structure. Topic boundaries are blurry.
+- **Training data**: 20Newsgroups train split, Reuters, news categorization. Topic-level contrastive learning with hard negatives from confusable categories.
+- **Realistic gain**: +8-12 pts (impact: +0.14 to +0.21 on overall)
 
-## 8. Task-Specific Strategies (Top 15 Weakest)
+### 4. StackExchangeClustering.v2 (Overall Impact: +0.379)
 
-### 1. TwitterSemEval2015 (Rank 103/224, Score 72.31, Percentile 54.5%)
-- **Type**: PairClassification (tweet paraphrase detection)
-- **Domain**: Social, informal English
-- **Gap to top-5**: 13.48
-- **Who beats us**: voyage-large-2-instruct (89.46), Conan-v2 (87.83), Jasper (83.20)
-- **Strategy**: Add Twitter paraphrase corpus to training. Include SemEval 2015 Task 1 training split (not test). Augment with informal text style transfer. The model likely struggles with tweet-specific features (RT, @, #, URL shorteners).
-- **Expected gain**: +5-8 points with targeted Twitter data
+- **Score**: 70.13 | **Rank**: 32/195 | **Percentile**: 84.1%
+- **Gap to top-5 avg**: 21.20 | **Best**: gemini (92.07)
+- **Why we're weak**: Same clustering limitation. StackExchange has 170+ sub-communities; we fail to distinguish adjacent topics.
+- **Training data**: StackExchange tag prediction, question-to-site classification, topic clustering with SE metadata.
+- **Realistic gain**: +8-12 pts (impact: +0.14 to +0.21 on overall)
 
-### 2. BIOSSES (Rank 97/228, Score 85.16, Percentile 57.9%)
-- **Type**: STS (biomedical sentence similarity)
-- **Domain**: Medical
-- **Gap to top-5**: 7.04
-- **Who beats us**: STS-multilingual-mpnet (96.92), QZhou (93.03), Jasper (91.68)
-- **Strategy**: Add PubMed sentence pair data. Include BIOSSES training split. Add BioSentVec training data. Our jina-v4 already scores 89.21 here - investigate what v4 does differently for biomedical.
-- **Expected gain**: +4-6 points
+### 5. BiorxivClusteringP2P.v2 (Overall Impact: +0.346)
 
-### 3. STS17 (Rank 89/238, Score 87.18, Percentile 63.0%)
-- **Type**: STS (multilingual semantic similarity)
-- **Domain**: News, Web
-- **Gap to top-5**: 5.62
-- **Who beats us**: Jasper (93.42), Seed1.5 (93.23), Linq-Embed-Mistral (92.68)
-- **Strategy**: STS17 includes cross-lingual pairs (en-de, en-ar, etc.). Improve cross-lingual alignment with parallel sentence pairs. Add STS training data from SemEval 2017.
-- **Expected gain**: +3-4 points
+- **Score**: 47.65 | **Rank**: 27/196 | **Percentile**: 86.7%
+- **Gap to top-5 avg**: 19.36 | **Best**: 84.17
+- **Why we're weak**: Biomedical domain gap compounded by clustering weakness.
+- **Training data**: bioRxiv subject area classification, arXiv categories, MeSH term clustering on PubMed.
+- **Realistic gain**: +8-12 pts (impact: +0.14 to +0.21 on overall)
 
-### 4. TwitterURLCorpus (Rank 83/232, Score 85.99, Percentile 64.7%)
-- **Type**: PairClassification (tweet URL paraphrase)
-- **Domain**: Social
-- **Gap to top-5**: 4.73
-- **Strategy**: Same Twitter data augmentation as #1. This task specifically involves URL-sharing tweets. Include URL context in training pairs.
-- **Expected gain**: +2-3 points
+### 6. FiQA2018 (Overall Impact: +0.326)
 
-### 5. SummEvalSummarization.v2 (Rank 67/187, Score 31.77, Percentile 64.7%)
-- **Type**: Summarization (news summary quality)
-- **Domain**: News
-- **Gap to top-5**: 6.20
-- **Strategy**: Add document-summary pairs from CNN/DailyMail, XSum, and news summarization datasets. The task measures correlation between embedding similarity and human-judged summary quality. Add contrastive pairs of good vs bad summaries.
-- **Expected gain**: +3-5 points (high variance on this task)
+- **Score**: 49.63 | **Rank**: 51/236 | **Percentile**: 78.8%
+- **Gap to top-5 avg**: 22.85 | **Best**: Giga-Embeddings (82.06)
+- **Why we're weak**: Financial domain vocabulary and reasoning patterns. Our largest absolute gap in retrieval.
+- **Training data**: FiQA train split, FinancialPhraseBank, SEC filing QA, financial news retrieval pairs.
+- **Realistic gain**: +10-14 pts (impact: +0.14 to +0.20 on overall)
 
-### 6. TRECCOVID (Rank 82/251, Score 78.49, Percentile 67.7%)
-- **Type**: Retrieval (COVID scientific articles)
-- **Domain**: Medical, Academic
-- **Gap to top-5**: 15.11
-- **Who beats us**: Yuan-embedding (98.33), Qwen3 (94.99), Octen-8B (91.25)
-- **Strategy**: Add CORD-19 query-document pairs. Include COVID-specific terminology in training. The massive gap (20 points to #1) suggests the model doesn't understand medical query intent well. Hard negative mining from CORD-19 corpus.
-- **Expected gain**: +5-8 points
+### 7. AskUbuntuDupQuestions (Overall Impact: +0.312)
 
-### 7. HotpotQAHardNegatives (Rank 46/187, Score 69.94, Percentile 75.9%)
-- **Type**: Multi-hop retrieval
-- **Gap to top-5**: 14.62
-- **Who beats us**: gemini-embedding (87.01), Seed1.5 (86.07), NV-Embed-v2 (83.83)
-- **Strategy**: Multi-hop reasoning requires understanding complex queries that reference multiple entities. Add HotpotQA training data with bridge entity pairs. Train with compositional query understanding.
-- **Expected gain**: +4-6 points
+- **Score**: 66.08 | **Rank**: 28/211 | **Percentile**: 87.2%
+- **Gap to top-5 avg**: 4.37 | **Best**: 75.28
+- **Why we're important**: Only 2 Reranking tasks, so each point = 0.0714 overall impact.
+- **Training data**: AskUbuntu duplicate pairs, StackExchange duplicate detection data. Small gap, high leverage.
+- **Realistic gain**: +2-3 pts (impact: +0.14 to +0.21 on overall)
 
-### 8. CQADupstackGamingRetrieval (Rank 51/232, Score 62.16, Percentile 78.4%)
-- **Type**: Retrieval (gaming forum QA)
-- **Domain**: Community QA, Web
-- **Gap to top-5**: 13.90
-- **Who beats us**: Yuan-embedding (81.61), voyage-3-m-exp (78.61), Jasper (70.85)
-- **Strategy**: Add StackExchange Gaming dump to training. Include question-answer, question-duplicate, and title-body pairs. Gaming-specific vocabulary and context.
-- **Expected gain**: +5-8 points
+### 8. ArguAna (Overall Impact: +0.305)
 
-### 9. FiQA2018 (Rank 51/236, Score 49.63, Percentile 78.8%)
-- **Type**: Retrieval (financial QA)
-- **Domain**: Financial
-- **Gap to top-5**: 22.85 (one of our largest gaps)
-- **Who beats us**: Giga-Embeddings (82.06), voyage-3-m-exp (78.01), Conan-v2 (71.86)
-- **Strategy**: Financial domain data is critical. Add: FiQA training split, FinancialPhraseBank pairs, SEC filing QA, financial news-query pairs. The 32-point gap to #1 suggests fundamental domain gap.
-- **Expected gain**: +8-12 points
+- **Score**: 65.07 | **Rank**: 42/247 | **Percentile**: 83.4%
+- **Gap to top-5 avg**: 21.36 | **Best**: 89.79
+- **Why we're weak**: Counter-argument retrieval requires understanding argumentative structure, not just topical similarity. We likely retrieve topically similar but non-contrasting documents.
+- **Training data**: Args.me, ChangeMyView, debate.org, argument-counterargument pairs.
+- **Realistic gain**: +8-12 pts (impact: +0.11 to +0.17 on overall)
 
-### 10. SCIDOCS (Rank 50/247, Score 23.04, Percentile 80.2%)
-- **Type**: Retrieval (scientific document recommendation)
-- **Domain**: Academic, Scientific
-- **Gap to top-5**: 15.07
-- **Who beats us**: Yuan-embedding (59.86), voyage-3-m-exp (34.53), Qwen3 (32.74)
-- **Strategy**: Citation graph data, paper-reference pairs from S2ORC. SCIDOCS evaluates multiple subtasks including co-citation and co-read prediction. Need scientific document understanding training data.
-- **Expected gain**: +4-6 points
+### 9-10. MedrxivClustering S2S & P2P (Combined Impact: +0.532)
 
-### 11. StackExchangeClustering.v2 (Rank 32/195, Score 70.13, Gap to Top-5 21.20)
-- **Strategy**: StackExchange topic classification data across all 170+ sites. Tag prediction as auxiliary clustering task.
-- **Expected gain**: +6-10 points
+- **Scores**: 41.43 / 43.51 | **Gaps**: 15.05 / 14.73
+- **Why we're weak**: Medical domain gap + clustering weakness (double penalty).
+- **Training data**: MeSH term classification on PubMed, medRxiv subject areas, medical topic taxonomy.
+- **Realistic gain**: +6-10 pts each (combined impact: +0.21 to +0.36 on overall)
 
-### 12. TwentyNewsgroupsClustering.v2 (Rank 30/187, Score 54.34, Gap to Top-5 21.25)
-- **Strategy**: Newsgroup topic classification training. 20-class text classification with contrastive learning. Include similar news categorization datasets.
-- **Expected gain**: +6-10 points
+### 11. CQADupstackUnixRetrieval (Impact: +0.242)
 
-### 13. BiorxivClusteringP2P.v2 (Rank 27/196, Score 47.65, Gap to Top-5 19.36)
-- **Strategy**: arXiv category classification, bioRxiv subject area classification. MeSH term clustering on PubMed.
-- **Expected gain**: +5-8 points
+- **Score**: 49.61, gap 16.96. Unix/Linux community QA retrieval.
+- **Training data**: StackExchange Unix/Linux dump, question-answer pairs.
 
-### 14. MedrxivClusteringS2S.v2 (Rank 24/195, Score 41.43, Gap to Top-5 15.05)
-- **Strategy**: Same as #13 but focused on medRxiv medical subject areas.
-- **Expected gain**: +5-8 points
+### 12. TwitterURLCorpus (Impact: +0.225)
 
-### 15. MedrxivClusteringP2P.v2 (Rank 27/201, Score 43.51, Gap to Top-5 14.73)
-- **Strategy**: Same as #14.
-- **Expected gain**: +5-8 points
+- **Score**: 85.99, gap 4.73. Tweet paraphrase via shared URLs.
+- **Training data**: Same social media pipeline as TwitterSemEval2015. Combined fix.
+
+### 13. TRECCOVID (Impact: +0.216)
+
+- **Score**: 78.49, gap 15.11. COVID scientific article retrieval.
+- **Training data**: CORD-19 dataset with relevance judgments, biomedical query-document pairs.
+
+### 14. SCIDOCS (Impact: +0.215)
+
+- **Score**: 23.04, gap 15.07. Scientific document recommendation.
+- **Best model** (Yuan-embedding): 59.86 - nearly 3x our score. Fundamental gap in scientific document understanding.
+- **Training data**: S2ORC citation pairs, Semantic Scholar paper-reference data, SPECTER training.
+
+### 15. HotpotQAHardNegatives (Impact: +0.209)
+
+- **Score**: 69.94, gap 14.62. Multi-hop QA retrieval.
+- **Best model** (gemini-embedding): 87.01.
+- **Training data**: HotpotQA train split, bridge entity pairs, multi-evidence retrieval training.
 
 ---
 
-## 9. Benchmark-Gaming vs Real Improvement
+## 7. Training Data Recommendations
 
-### Genuine Capability Improvements (recommended)
-These improvements translate to real-world performance:
+### Highest-Priority Data Investments (ranked by overall score impact)
 
-1. **Better hard negative mining** - improves all retrieval and ranking use cases
-2. **Biomedical/scientific data** - genuine domain coverage gap that affects real users
-3. **Financial domain data** - same; real users search financial documents
-4. **Community QA data** - StackOverflow/StackExchange search is a massive real use case
-5. **Cross-lingual alignment** - genuine multilingual capability improvement
-6. **Clustering objective** - better topic separation helps real clustering applications
+| Priority | Data Need | Key Tasks Helped | Combined Impact | Volume Target |
+|----------|-----------|-----------------|-----------------|---------------|
+| 1 | Summary quality contrastive pairs | SummEval | +0.43 to +0.57 | 200K pairs |
+| 2 | Social media / tweet paraphrase | TwitterSemEval, TwitterURL | +0.40 to +0.55 | 1M pairs |
+| 3 | Topic clustering contrastive data (all domains) | All 8 clustering tasks | +0.70 to +1.10 | 5M pairs |
+| 4 | Community QA reranking / duplicate detection | AskUbuntu, MindSmall, CQADupstack* | +0.50 to +0.70 | 2M pairs |
+| 5 | Financial domain QA/retrieval | FiQA2018 | +0.14 to +0.20 | 500K pairs |
+| 6 | Argument mining / counterargument pairs | ArguAna | +0.11 to +0.17 | 200K pairs |
+| 7 | Biomedical text pairs (retrieval + STS + clustering) | BIOSSES, TRECCOVID, SCIDOCS, Medrxiv* | +0.50 to +0.70 | 2M pairs |
+| 8 | Scientific citation graph pairs | SCIDOCS | +0.10 to +0.15 | 1M pairs |
 
-### Benchmark-Specific Optimizations (use with caution)
-These primarily help benchmark scores without guaranteed real-world benefit:
+### Multilingual-Specific Data Priorities
 
-1. **Training on benchmark-adjacent data** - e.g., using SemEval2015 Task 1 training split for TwitterSemEval2015. Effective for score but doesn't generalize to new Twitter tasks.
-2. **Instruction-tuning for task types** - helps the model produce task-appropriate representations but may overfit to the specific evaluation protocol.
-3. **Eval metric optimization** - e.g., optimizing for ndcg@10 specifically rather than broader retrieval quality.
-4. **Contamination risk** - some competitors may train on test data (intentionally or through web crawl). We should NOT do this.
+| Priority | Data Need | Impact Area | Notes |
+|----------|-----------|-------------|-------|
+| 1 | Instruction-following retrieval data | InstructionReranking (+1.02) | FollowIR-style instruction-conditioned retrieval |
+| 2 | Low-resource parallel corpora | BitextMining (+2.11) | BibleNLP, Flores language pairs - especially African languages |
+| 3 | Hindi/Indic sentiment data | Unknown type (+1.21) | SentimentAnalysisHindi gap = 33.78 |
+| 4 | African language text | Classification (+0.65) | IsiZulu, Siswati, Swahili, Afrikaans |
+| 5 | Cross-lingual STS pairs | STS (+0.49) | IndicCrosslingualSTS gap = 19.11 |
 
-### Recommendation
-Focus 80% of effort on genuine improvements (hard negatives, domain coverage, clustering objectives) and 20% on benchmark-aware but legitimate optimizations (instruction tuning, task-type prefixes).
+---
+
+## 8. Architecture Considerations
+
+### 8.1 Inferred Weaknesses
+
+1. **Poor cluster structure**: Consistent 15-21pt gaps on clustering while STS/Classification are strong. The model produces good pairwise similarities but poor global semantic topology. Embeddings are likely anisotropic with poor inter-cluster separation.
+
+2. **No instruction awareness**: InstructionReranking avg = 1.34 (near random). The model ignores retrieval instructions that modify what should be relevant. Jasper and top models support instruction-conditioned retrieval.
+
+3. **Social/informal text gap**: 54.5th percentile on TwitterSemEval2015. Either tokenizer coverage or pretraining corpus skews toward formal text.
+
+4. **Domain coverage holes**: Financial (FiQA gap 22.85), biomedical (TRECCOVID gap 15.11), scientific (SCIDOCS gap 15.07) - all specialized domains where training data was likely sparse.
+
+### 8.2 Recommended Changes
+
+1. **Training objective blend**: Add 10-20% clustering-aware loss (center loss, prototypical networks) alongside contrastive loss. This directly addresses the clustering gap.
+
+2. **Hard negative strategy overhaul**: Current hard negatives likely lack:
+   - Topic-confusing negatives (for clustering)
+   - Domain-specific negatives (for specialized retrieval)
+   - In-batch vs cross-batch negative diversity
+
+   Jasper's superiority across retrieval tasks (+5.3 avg) suggests better negative mining.
+
+3. **Instruction conditioning**: Add instruction prefix capability. Train with task-type instructions: "Retrieve passages that answer this question: {query}" vs "Find documents similar in topic to: {text}". This is necessary for InstructionReranking and would help retrieval generally.
+
+4. **Embedding isotropy**: Apply whitening or normalization strategies to improve cluster separability. The wide clustering gap despite strong STS performance suggests the embedding space is not uniformly utilized.
+
+---
+
+## 9. Benchmark-Gaming vs. Real Improvement
+
+### Genuine improvements (80% of effort)
+- Better clustering structure: affects real document organization pipelines
+- Financial/medical/scientific domain coverage: genuine gaps affecting real users
+- Hard negative mining: directly improves production retrieval quality
+- Community QA: StackOverflow/StackExchange search is a massive real use case
+- Argument retrieval: useful for research and debate tools
+
+### Primarily benchmark-gaming (be aware)
+- **SummEval optimization**: Highest single-task impact (+0.886) only because it's the sole Summarization task. Real-world importance of this specific metric is moderate. But: the underlying skill (salience detection) has genuine value.
+- **TwitterSemEval2015**: Dataset from 2015, patterns may be outdated. But: social media text handling is a real need.
+- **Instruction Reranking**: FollowIR format is specific; may not generalize to arbitrary instructions.
+- **SCIDOCS**: Unusual task formulation (citation prediction as retrieval). Real citation recommendation uses different signals.
+
+### Mixed verdict on priority tasks
+| Task | Real Value | Gaming Value | Verdict |
+|------|-----------|-------------|---------|
+| SummEval | Medium | High (sole type member) | Do it - salience transfers |
+| TwitterSemEval | Medium | High (low-count type) | Do it - social text is real need |
+| Clustering tasks | High | Medium | Do it - genuine capability gap |
+| FiQA | High | Medium | Do it - real domain gap |
+| AskUbuntu | High | Medium (low-count type) | Do it - reranking matters |
+| SCIDOCS | Low | Medium | Lower priority - unusual metric |
+| InstructionReranking | Low | High (multi, low-count) | Only for multi leaderboard |
 
 ---
 
 ## 10. Roadmap
 
-### Phase 1: Quick Wins (weeks 1-2)
+### Phase 1: High-Leverage Quick Wins
 
-**Goal**: +1.5 to +2.0 points (71.50 -> 73.0-73.5, rank ~45)
+**Target**: +1.5 to +2.0 pts on eng v2 (65.50 -> ~67.0-67.5, rank ~10-12)
 
-**Actions**:
-1. **Hard negative mining pipeline** - Re-mine hard negatives using current model + BM25, retrain with improved negatives. This alone should close much of the gap to Jasper-600M on retrieval.
-   - Expected impact: +0.8-1.2 on retrieval tasks average, +0.15-0.20 overall
+| Action | Tasks Improved | Expected Impact | Feasibility |
+|--------|---------------|-----------------|-------------|
+| Social media paraphrase training data | TwitterSemEval (+8pt), TwitterURLCorpus (+3pt) | +0.52 overall | High |
+| Summary quality contrastive training | SummEval (+4pt) | +0.57 overall | High |
+| StackExchange/AskUbuntu duplicate pairs | AskUbuntuDupQuestions (+3pt) | +0.21 overall | High |
+| Financial QA data | FiQA2018 (+10pt) | +0.14 overall | High |
+| **Phase 1 total** | | **+1.44** | |
 
-2. **Add StackExchange data** - Full StackExchange dump with question-duplicate pairs, title-body pairs, tagged topic pairs for clustering.
-   - Expected impact: +5-8 points on CQADupstack tasks, +3-5 on StackExchangeClustering, +0.3-0.5 overall
+Phase 1 exploits the per-type-mean leverage: Summarization (1 task), PairClassification (3 tasks), and Reranking (2 tasks) have the highest per-task weights. Small absolute improvements on few tasks = disproportionate overall gains.
 
-3. **Add Twitter/social media data** - Scrape Twitter paraphrase datasets, Reddit pairs, informal text pairs.
-   - Expected impact: +3-5 points on Twitter tasks, +0.15-0.25 overall
+### Phase 2: Clustering Overhaul + Domain Coverage
 
-4. **Instruction prefix tuning** - Add task-type instruction prefixes (retrieval, classification, clustering, STS).
-   - Expected impact: +0.3-0.5 across all task types
+**Target**: +1.0 to +1.5 pts additional (67.5 -> ~68.5-69.0, rank ~5-8)
 
-**Phase 1 total expected impact**: +1.5-2.5 overall score
+| Action | Tasks Improved | Expected Impact | Feasibility |
+|--------|---------------|-----------------|-------------|
+| Clustering-aware training objective | All 8 clustering tasks (+8pt avg) | +0.88 overall | Medium |
+| Topic-specific contrastive data (20News, SE, bioRxiv, medRxiv) | 5 clustering tasks | +0.40 overall | Medium |
+| Biomedical domain data | TRECCOVID, BIOSSES, Medrxiv* | +0.25 overall | Medium |
+| Hard negative mining overhaul | All 10 retrieval tasks (+3pt avg) | +0.43 overall | Medium |
+| **Phase 2 total** | | **+1.30** | |
 
-### Phase 2: Domain Coverage (weeks 3-8)
+### Phase 3: Fundamental Capabilities
 
-**Goal**: +2.0 to +2.5 additional points (73.5 -> 75.5-76.0, rank ~25)
+**Target**: +0.5 to +1.0 pts additional (69.0 -> ~69.5-70.0, rank ~2-4)
 
-**Actions**:
-1. **Biomedical data pipeline** - PubMed abstracts, CORD-19, BioASQ, BIOSSES training data, MeSH term pairs.
-   - Expected impact: +4-6 on BIOSSES, +5-8 on TRECCOVID, +4-7 on bio/medrxiv clustering, +0.5-0.8 overall
-
-2. **Financial data pipeline** - FiQA training data, SEC filings, financial news QA, FinancialPhraseBank.
-   - Expected impact: +8-12 on FiQA2018, +0.2-0.3 overall
-
-3. **Scientific document data** - S2ORC, SPECTER data, arXiv citation pairs, SCIDOCS training data.
-   - Expected impact: +4-6 on SCIDOCS, +3-5 on arXiv clustering, +0.2-0.3 overall
-
-4. **Clustering-aware training objective** - Add topic-based contrastive loss alongside retrieval/STS losses.
-   - Expected impact: +3-5 on all clustering tasks, +0.6-1.0 overall
-
-5. **News categorization data** - For TwentyNewsgroupsClustering and summarization.
-   - Expected impact: +5-8 on 20Newsgroups, +0.15-0.25 overall
-
-6. **Multi-hop reasoning data** - HotpotQA, Natural Questions (bridge entities), complex query training.
-   - Expected impact: +4-6 on HotpotQA, +2-3 on ClimateFEVER, +0.2-0.3 overall
-
-**Phase 2 total expected impact**: +2.0-3.0 additional overall score
-
-### Phase 3: Fundamental Improvements (months 3-6)
-
-**Goal**: +1.5 to +2.0 additional points (76.0 -> 77.5-78.0, rank ~15)
-
-**Actions**:
-1. **Backbone exploration** - Evaluate ModernBERT, DeBERTa-v3, or scaled architectures as backbone. gte-modernbert-base (73.43) shows ModernBERT's potential even at base size.
-   - Expected impact: +0.5-1.5 across all tasks
-
-2. **Curriculum learning** - Train in stages: general text -> domain-specific -> task-specific, with progressive hard negative difficulty.
-   - Expected impact: +0.3-0.5 overall
-
-3. **Multilingual alignment** - Major parallel data augmentation for bitext mining and cross-lingual tasks. Target low-resource African and South Asian languages.
-   - Expected impact: significant on multilingual benchmark but modest on eng v2
-
-4. **Scale-efficient architecture** - Token compression, mixture of experts, or other techniques to get 7B-level performance at small-model cost. Jasper-Token-Compression-600M shows this is viable.
-   - Expected impact: +0.5-1.0 overall
-
-5. **Late interaction hybrid** - Optional ColBERT-style token interaction layer for hard retrieval tasks, activated only when needed.
-   - Expected impact: +2-5 on retrieval tasks, +0.3-0.5 overall
-
-**Phase 3 total expected impact**: +1.5-3.0 additional overall score
+| Action | Tasks Improved | Expected Impact | Feasibility |
+|--------|---------------|-----------------|-------------|
+| Argument retrieval training | ArguAna (+12pt) | +0.17 overall | Medium |
+| Scientific document training | SCIDOCS (+8pt), HotpotQA (+6pt) | +0.18 overall | Medium-Hard |
+| Multi-hop retrieval training | HotpotQA, ClimateFEVER | +0.14 overall | Medium |
+| Instruction-aware retrieval | InstructionReranking (multi) | +1.02 on multi only | Hard |
+| Low-resource language data | BitextMining, African/Indic classification | +2.11 on multi only | Hard |
+| **Phase 3 total** | | **+0.49 eng, +3.13 multi** | |
 
 ---
 
 ## 11. Expected Impact Summary
 
-| Phase | Timeline | Actions | Score Target | Rank Target |
-|-------|----------|---------|-------------|-------------|
-| Current | - | - | 71.50 | 57 |
-| Phase 1 | Weeks 1-2 | Hard negatives, StackExchange, Twitter data, instruction prefixes | 73.0-73.5 | ~40-45 |
-| Phase 2 | Weeks 3-8 | Biomedical, financial, scientific data, clustering objective | 75.5-76.0 | ~22-28 |
-| Phase 3 | Months 3-6 | Architecture, curriculum, multilingual, scale efficiency | 77.0-78.0 | ~12-18 |
+### MTEB(eng, v2) Projection
 
-### Key Metric: Score vs. Jasper-600M (currently 74.75)
-- **Phase 1** should close ~60% of the gap (71.50 -> 73.5)
-- **Phase 2** should surpass Jasper (73.5 -> 76.0)
-- **Phase 3** should approach the small-model frontier
+| Phase | Score | Rank (est.) | Delta |
+|-------|-------|-------------|-------|
+| Current | 65.50 | #17 | - |
+| After Phase 1 | ~66.9 | #11-13 | +1.4 |
+| After Phase 2 | ~68.2 | #5-8 | +2.7 |
+| After Phase 3 | ~68.7 | #3-6 | +3.2 |
 
-### Risk Factors
-1. **Catastrophic forgetting**: Adding domain data may hurt existing strong areas (STS, Classification). Use replay buffers and balanced sampling.
-2. **Evaluation variance**: Some tasks (BIOSSES, SummEval) have small test sets with high variance. Score changes of 1-2 points may be noise.
-3. **Competitive movement**: Other models are also improving. The leaderboard is a moving target.
-4. **Data quality vs quantity**: Low-quality domain data can hurt more than help. Quality filtering is essential.
+### MTEB(Multilingual, v2) Projection
 
-### Monitoring
-After each training run, track:
-- Per-task score deltas (ensure no regression > 1 point on strong tasks)
-- Task-type averages (retrieval, clustering, STS, classification)
-- Overall score and rank on both eng v2 and multilingual v2
-- Comparison against Jasper-600M and cde-small-v2 as primary small-model competitors
+| Phase | Score | Rank (est.) | Delta |
+|-------|-------|-------------|-------|
+| Current | 59.87 | #8 | - |
+| After Phase 1 | ~60.5 | #7 | +0.6 |
+| After Phase 2 | ~61.3 | #6-7 | +1.4 |
+| After Phase 3 | ~62.5 | #5 | +2.6 |
+
+### Score Targets vs. Competition
+
+| Milestone | Score Needed | What It Takes |
+|-----------|-------------|---------------|
+| Pass F2LLM-1.7B (#16) | 65.70 | Social media data alone |
+| Pass voyage-3-m-exp (#15) | 65.74 | Phase 1 partial |
+| Pass gemini-001 (#9) | 67.37 | Phase 1 + Phase 2 partial |
+| Pass Qwen3-4B (#8) | 67.74 | Phase 2 complete |
+| Pass Jasper-600M (#4) | 68.46 | Phase 2 + Phase 3 partial |
+| Top 1 | 69.31 | Full Phase 3 + some luck |
+
+### Key Risks
+
+1. **Regression**: Improving weak tasks may degrade strong ones (STS, Classification). Must use replay buffers and monitor all tasks.
+2. **Ceiling effects**: Some gaps (ArguAna, SCIDOCS) may be partly architectural - the task formulation may favor architectures we can't match without fundamental changes.
+3. **Leaderboard dynamics**: Other models are improving too. These projections assume current competition is static.
+4. **Per-type-mean fragility**: Heavy investment in low-count types (Summarization, Reranking) is efficient but fragile - if MTEB adds tasks to these types, the leverage drops.
+5. **Evaluation variance**: SummEval and BIOSSES have small test sets with high score variance. A 2-3pt swing could be noise.
+
+---
+
+## 12. Appendix: Complete Task Data
+
+### MTEB(eng, v2) - All 41 Tasks (sorted by percentile)
+
+| Task | Type | Score | Rank/Total | Percentile | Gap to Best |
+|------|------|-------|-----------|------------|-------------|
+| TwitterSemEval2015 | PairClassification | 72.31 | 103/224 | 54.5% | 17.15 |
+| BIOSSES | STS | 85.16 | 97/228 | 57.9% | 11.76 |
+| STS17 | STS | 87.18 | 89/238 | 63.0% | 6.24 |
+| TwitterURLCorpus | PairClassification | 85.99 | 83/232 | 64.7% | 9.72 |
+| SummEvalSummarization.v2 | Summarization | 31.77 | 67/187 | 64.7% | 7.16 |
+| TRECCOVID | Retrieval | 78.49 | 82/251 | 67.7% | 19.84 |
+| HotpotQAHardNegatives | Retrieval | 69.94 | 46/187 | 75.9% | 17.07 |
+| CQADupstackGamingRetrieval | Retrieval | 62.16 | 51/232 | 78.4% | 19.45 |
+| FiQA2018 | Retrieval | 49.63 | 51/236 | 78.8% | 32.43 |
+| SCIDOCS | Retrieval | 23.04 | 50/247 | 80.2% | 36.82 |
+| SprintDuplicateQuestions | PairClassification | 96.56 | 44/234 | 81.6% | 1.82 |
+| TweetSentimentExtractionClassification | Classification | 72.07 | 39/226 | 83.2% | 16.16 |
+| ArguAna | Retrieval | 65.07 | 42/247 | 83.4% | 24.72 |
+| StackExchangeClustering.v2 | Clustering | 70.13 | 32/195 | 84.1% | 21.94 |
+| TwentyNewsgroupsClustering.v2 | Clustering | 54.34 | 30/187 | 84.5% | 33.24 |
+| STS13 | STS | 88.70 | 36/236 | 85.2% | 9.06 |
+| ImdbClassification | Classification | 95.55 | 33/227 | 85.9% | 1.82 |
+| BiorxivClusteringP2P.v2 | Clustering | 47.65 | 27/196 | 86.7% | 36.52 |
+| CQADupstackUnixRetrieval | Retrieval | 49.61 | 31/231 | 87.0% | 22.37 |
+| MedrxivClusteringP2P.v2 | Clustering | 43.51 | 27/201 | 87.1% | 28.48 |
+| AskUbuntuDupQuestions | Reranking | 66.08 | 28/211 | 87.2% | 9.20 |
+| MedrxivClusteringS2S.v2 | Clustering | 41.43 | 24/195 | 88.2% | 28.80 |
+| ArXivHierarchicalClusteringS2S | Clustering | 62.71 | 24/197 | 88.3% | 2.77 |
+| MindSmallReranking | Reranking | 32.69 | 23/207 | 89.4% | 1.68 |
+| STS22.v2 | STS | 70.97 | 21/189 | 89.4% | 6.21 |
+| FEVERHardNegatives | Retrieval | 90.46 | 16/186 | 91.9% | 4.07 |
+| ClimateFEVERHardNegatives | Retrieval | 41.75 | 15/186 | 92.5% | 17.30 |
+| StackExchangeClusteringP2P.v2 | Clustering | 51.95 | 14/186 | 93.0% | 3.15 |
+| STS14 | STS | 88.50 | 12/236 | 95.3% | 9.03 |
+| ArXivHierarchicalClusteringP2P | Clustering | 65.79 | 9/196 | 95.9% | 2.90 |
+| Banking77Classification | Classification | 91.46 | 10/229 | 96.1% | 2.81 |
+| STS12 | STS | 85.11 | 9/236 | 96.6% | 10.35 |
+| MTOPDomainClassification | Classification | 98.93 | 9/251 | 96.8% | 1.02 |
+| STS15 | STS | 92.58 | 8/236 | 97.0% | 5.53 |
+| AmazonCounterfactualClassification | Classification | 94.29 | 8/265 | 97.4% | 2.67 |
+| MassiveIntentClassification | Classification | 85.32 | 8/315 | 97.8% | 6.62 |
+| ToxicConversationsClassification | Classification | 93.67 | 5/234 | 98.3% | 3.92 |
+| MassiveScenarioClassification | Classification | 92.05 | 5/311 | 98.7% | 7.25 |
+| Touche2020Retrieval.v3 | Retrieval | 70.59 | 3/177 | 98.9% | 4.06 |
+| SICK-R | STS | 91.62 | 3/235 | 99.1% | 3.03 |
+| STSBenchmark | STS | 94.83 | 2/237 | 99.6% | 0.21 |

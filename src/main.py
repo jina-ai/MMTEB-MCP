@@ -57,7 +57,7 @@ app.add_middleware(
 @app.middleware("http")
 async def check_ready(request: Request, call_next):
     """Return 503 if data is still loading, except for /health."""
-    if request.url.path != "/health" and (
+    if request.url.path not in ("/health", "/") and (
         getattr(request.app.state, "loading", True)
         or request.app.state.store is None
     ):
@@ -68,6 +68,28 @@ async def check_ready(request: Request, call_next):
         )
     return await call_next(request)
 
+
+@app.get("/", include_in_schema=False)
+async def root():
+    return {
+        "name": "MMTEB API",
+        "description": "REST API for Massive Multitask Embedding Benchmark results",
+        "source": "https://github.com/jina-ai/mmteb-mcp",
+        "mcp": {
+            "url": "https://mmteb-api.jina.ai/mcp",
+            "description": "MCP server for AI assistants to query benchmark data",
+        },
+        "endpoints": {
+            "health": "/health",
+            "stats": "/stats",
+            "models": "/models",
+            "benchmarks": "/benchmarks",
+            "tasks": "/tasks",
+            "compare": "/compare?models=m1,m2&benchmark=X",
+            "refresh": "POST /refresh",
+        },
+        "docs": "/docs",
+    }
 
 app.include_router(health.router)
 app.include_router(models.router)
