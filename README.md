@@ -4,7 +4,38 @@
 
 REST API wrapping MTEB benchmark cached results (526 models, 1319 tasks, 68 benchmarks). Built with FastAPI, deployed on GCP Cloud Run.
 
-Data source: [embeddings-benchmark/results](https://github.com/embeddings-benchmark/results) `cached-data` branch, updated daily by GitHub Actions.
+Data source: [embeddings-benchmark/results](https://github.com/embeddings-benchmark/results) `cached-data` branch, updated daily.
+
+## Usage (MCP)
+
+The recommended way to use this API is via the [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server. Add this to your MCP client config:
+
+```json
+{
+  "mcpServers": {
+    "mmteb": {
+      "url": "https://mmteb-api.jina.ai/mcp"
+    }
+  }
+}
+```
+
+No API key required. The MCP server exposes 10 tools:
+
+| Tool | Description |
+|------|-------------|
+| `list_benchmarks` | List all available embedding benchmarks |
+| `get_benchmark_rankings` | Get model rankings for a benchmark |
+| `get_model_weaknesses` | Find tasks where a model performs worst |
+| `get_benchmark_gap_to_top` | Show gap between a model and top performers |
+| `list_models` | List/search all models with benchmark results |
+| `get_model_tasks` | Get all task results for a model |
+| `get_model_rank` | Get model rank in a specific benchmark |
+| `compare_models` | Compare models head-to-head on a benchmark |
+| `list_tasks` | List all evaluation tasks |
+| `get_task_rankings` | Get model rankings for a specific task |
+
+Server info: `https://mmteb-api.jina.ai/mcp/info`
 
 ## Features
 
