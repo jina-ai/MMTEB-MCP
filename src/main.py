@@ -74,7 +74,7 @@ async def root():
     return {
         "name": "MMTEB API",
         "description": "REST API for Massive Multitask Embedding Benchmark results",
-        "source": "https://github.com/jina-ai/mmteb-mcp",
+        "source": "https://github.com/jina-ai/MMTEB-MCP",
         "mcp": {
             "url": "https://mmteb-api.jina.ai/mcp",
             "description": "MCP server for AI assistants to query benchmark data",
