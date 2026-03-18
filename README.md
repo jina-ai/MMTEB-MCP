@@ -1,6 +1,6 @@
 # MMTEB MCP
 
-**Live:** https://mmteb-api.jina.ai | **MCP:** https://mmteb-api.jina.ai/mcp
+**MCP:** https://mmteb-api.jina.ai/mcp
 
 REST API + MCP server for MTEB benchmark cached results (526 models, 1319 tasks, 68 benchmarks). Built with FastAPI + Cloudflare Workers.
 
