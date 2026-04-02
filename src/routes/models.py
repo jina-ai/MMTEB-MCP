@@ -41,6 +41,7 @@ async def list_models(
                 encoded_name=encode_model_name(model_name),
                 modalities=modalities,
                 num_tasks=num_tasks,
+                n_parameters=store.model_n_parameters.get(model_name),
             )
         )
     results.sort(key=lambda m: m.num_tasks, reverse=True)
@@ -131,6 +132,7 @@ async def get_model_rank(request: Request, model_name: str):
 
     return {
         "model_name": real_name,
+        "n_parameters": store.model_n_parameters.get(real_name),
         "benchmarks": benchmark_ranks,
     }
 
