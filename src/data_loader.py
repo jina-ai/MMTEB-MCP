@@ -58,14 +58,13 @@ class DataStore:
     def __init__(self):
         self.model_tasks: dict[str, dict[str, dict]] = {}
         self.model_modalities: dict[str, list[str]] = {}
+        self.model_n_parameters: dict[str, int | None] = {}
         self.task_rankings: dict[str, dict[str, float]] = defaultdict(dict)
         self.benchmark_tasks: dict[str, list[str]] = {}
         self.benchmark_meta: dict[str, dict] = {}
         self.task_meta: dict[str, dict] = {}
         self.all_task_names: set[str] = set()
         self.task_type_map: dict[str, str] = {}
-        # Pre-computed per-type-mean rankings per benchmark:
-        # benchmark_name -> [(model_name, score)] sorted descending
         self.benchmark_rankings: dict[str, list[tuple[str, float]]] = {}
         self.total_models: int = 0
         self.total_tasks: int = 0
@@ -178,14 +177,10 @@ async def load_data() -> DataStore:
     store.total_models = len(store.model_tasks)
     logger.info("Loaded %d models", store.total_models)
 
-    # Load static metadata from bundled JSON files
     _load_task_metadata(store)
     _load_benchmark_metadata(store)
-
-    # Fill in missing task types via name-based inference
+    _load_model_sizes(store)
     _infer_missing_task_types(store)
-
-    # Pre-compute per-type-mean benchmark rankings
     _build_benchmark_rankings(store)
 
     store.total_tasks = len(store.task_meta)
@@ -235,6 +230,20 @@ def _load_benchmark_metadata(store: DataStore):
             }
     except Exception:
         logger.exception("Failed to load benchmark metadata")
+
+
+def _load_model_sizes(store: DataStore):
+    """Load model parameter counts from bundled JSON."""
+    try:
+        with open(_DATA_DIR / "model_sizes.json") as f:
+            sizes = json.load(f)
+        for name, n_params in sizes.items():
+            store.model_n_parameters[name] = n_params
+        logger.info("Loaded %d model sizes", len(sizes))
+    except FileNotFoundError:
+        logger.warning("model_sizes.json not found, model sizes will be unavailable")
+    except Exception:
+        logger.exception("Failed to load model sizes")
 
 
 def _infer_missing_task_types(store: DataStore):

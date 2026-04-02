@@ -18,6 +18,7 @@ RUN mkdir -p /tmp/mteb_cache && \
     "https://raw.githubusercontent.com/embeddings-benchmark/results/cached-data/__cached_results.json.gz" && \
     python -c "import gzip,pathlib; d=gzip.decompress(pathlib.Path('/tmp/mteb_cache/__cached_results.json.gz').read_bytes()); pathlib.Path('/tmp/mteb_cache/__cached_results.json').write_bytes(d)" && \
     rm /tmp/mteb_cache/__cached_results.json.gz && \
+    .venv/bin/python scripts/fetch_model_sizes.py && \
     .venv/bin/python scripts/prebuild_data.py && \
     rm /tmp/mteb_cache/__cached_results.json
 

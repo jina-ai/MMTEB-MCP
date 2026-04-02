@@ -66,6 +66,7 @@ async def get_benchmark_rankings(
             encoded_model_name=encode_model_name(name),
             score=score,
             raw_score=compute_raw_benchmark_score(store, name, benchmark_name),
+            n_parameters=store.model_n_parameters.get(name),
         )
         for i, (name, score) in enumerate(ranked)
     ]

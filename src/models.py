@@ -8,6 +8,7 @@ class ModelSummary(BaseModel):
     encoded_name: str  # URL-safe name with __ instead of /
     modalities: list[str]
     num_tasks: int
+    n_parameters: int | None = None
 
 
 class TaskScore(BaseModel):
@@ -42,6 +43,7 @@ class RankingEntry(BaseModel):
     encoded_model_name: str
     score: float  # per-type-mean percentage
     raw_score: float | None = None  # simple mean percentage (backward compat)
+    n_parameters: int | None = None
 
 
 class BenchmarkModelResult(BaseModel):
